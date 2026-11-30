@@ -1,0 +1,212 @@
+"""Open-field calibration and chronological measurements; no GUI/model dependency."""
+from pathlib import Path
+import csv
+import json
+import math
+import cv2
+import numpy as np
+
+
+def ordered(points):
+    p = np.asarray(points, dtype=np.float32).reshape(4, 2)
+    p = p[np.argsort(np.arctan2(p[:, 1]-p[:, 1].mean(), p[:, 0]-p[:, 0].mean()))]
+    return np.roll(p, -int(np.argmin(p.sum(axis=1))), axis=0)
+
+
+def background(video, with_segments=False):
+    cap = cv2.VideoCapture(str(video))
+    try:
+        w, h, n = [int(cap.get(x)) for x in (3, 4, 7)]
+        if min(w, h, n) <= 0:
+            raise ValueError('Cannot read video dimensions or frames.')
+        frames = []
+        scale = min(1., 960 / max(w, h))
+        for i in np.linspace(0, n-1, min(25, n)).astype(int):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(i))
+            ok, frame = cap.read()
+            if ok:
+                frames.append(cv2.resize(frame, (round(w*scale), round(h*scale))))
+        if not frames:
+            raise ValueError('No readable frames.')
+        median = np.median(frames, axis=0).astype(np.uint8)
+        if with_segments:
+            segments = [np.median(part, axis=0).astype(np.uint8) for part in np.array_split(np.asarray(frames), 3) if len(part)]
+            return median, (w, h), segments
+        return median, (w, h)
+    finally:
+        cap.release()
+
+
+def detect(frame):
+    gray = cv2.GaussianBlur(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (7, 7), 0)
+    _, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    h, w = gray.shape
+    candidates = []
+    for contour in contours:
+        area = cv2.contourArea(contour)
+        if not .08*w*h < area < .95*w*h:
+            continue
+        hull = cv2.convexHull(contour)
+        poly = cv2.approxPolyDP(hull, .025*cv2.arcLength(hull, True), True)
+        if len(poly) != 4 or not cv2.isContourConvex(poly):
+            continue
+        p = ordered(poly)
+        if np.any(p[:, 0] <= 1) or np.any(p[:, 1] <= 1) or np.any(p[:, 0] >= w-2) or np.any(p[:, 1] >= h-2):
+            continue
+        if area / max(cv2.contourArea(hull), 1) >= .85:
+            candidates.append((area, p))
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    if not candidates or (len(candidates)>1 and candidates[1][0] > .7*candidates[0][0]):
+        raise ValueError('Arena boundary is ambiguous. Place the four floor corners manually.')
+    return candidates[0][1]
+
+
+class Calibration:
+    def __init__(self, data):
+        self.data = dict(data)
+        if self.data.get('version') != 1:
+            raise ValueError('Unsupported arena calibration version.')
+        self.size = np.asarray(self.data['image_size'], dtype=float)
+        self.corners = np.asarray(self.data['corners'], dtype=np.float32)
+        if self.size.shape != (2,) or self.corners.shape != (4, 2):
+            raise ValueError('Calibration requires image_size [width, height] and four [x, y] corners.')
+        self.width, self.height, self.border = [float(self.data[k]) for k in ('width_cm', 'height_cm', 'border_cm')]
+        if not np.isfinite([*self.size, *self.corners.ravel(), self.width, self.height, self.border]).all():
+            raise ValueError('Calibration values must be finite.')
+        if min(self.size) <= 0 or self.border <= 0 or min(self.width, self.height) <= 2*self.border:
+            raise ValueError('Enter positive dimensions and a border smaller than half either dimension.')
+        if not cv2.isContourConvex(self.corners) or abs(cv2.contourArea(self.corners)) < 4:
+            raise ValueError('Corners must form a convex floor boundary in clockwise order.')
+        if np.any(self.corners < 0) or np.any(self.corners >= self.size):
+            raise ValueError('Corners must be inside the image.')
+        self.matrix = cv2.getPerspectiveTransform(self.corners, np.float32([[0,0],[self.width,0],[self.width,self.height],[0,self.height]]))
+        # NumPy's Accelerate inversion can exhaust a Qt worker thread's stack on macOS.
+        invertible, self.inverse = cv2.invert(self.matrix)
+        if not invertible:
+            raise ValueError('Arena calibration matrix is singular; check the floor corners.')
+
+    def scaled(self, size):
+        size = np.asarray(size, float)
+        if abs((size[0]/size[1])/(self.size[0]/self.size[1])-1) > .002:
+            raise ValueError('Needs arena review: image aspect ratio changed.')
+        return Calibration(dict(self.data, image_size=size.tolist(), corners=(self.corners*size/self.size).tolist()))
+
+    def map(self, point):
+        return cv2.perspectiveTransform(np.float32([[point]]), self.matrix)[0, 0]
+
+    def grid_segments(self, spacing_cm):
+        """Return physical grid lines as original-image pixel endpoints."""
+        spacing = float(spacing_cm)
+        if not math.isfinite(spacing) or spacing <= 0:
+            raise ValueError('Grid spacing must be a positive, finite number of centimeters.')
+        if spacing < (self.width + self.height) / 1000:
+            raise ValueError('Grid exceeds 1,000 lines. Increase cell size.')
+        counts = [math.ceil(length / spacing) for length in (self.width, self.height)]
+        if sum(counts) + 2 > 1000:
+            raise ValueError('Grid exceeds 1,000 lines. Increase cell size.')
+        xs = [i * spacing for i in range(counts[0])] + [self.width]
+        ys = [i * spacing for i in range(counts[1])] + [self.height]
+        lines = [[[x, 0], [x, self.height]] for x in xs]
+        lines += [[[0, y], [self.width, y]] for y in ys]
+        return cv2.perspectiveTransform(np.float32(lines).reshape(-1, 1, 2), self.inverse).reshape(-1, 2, 2)
+
+    def contains(self, point):
+        return point is not None and np.isfinite(point).all() and cv2.pointPolygonTest(self.corners, tuple(map(float, point)), False) >= 0
+
+    def polygons(self):
+        b, w, h = self.border, self.width, self.height
+        center = cv2.perspectiveTransform(np.float32([[[b,b],[w-b,b],[w-b,h-b],[b,h-b]]]), self.inverse)[0]
+        return center, self.corners
+
+    def layout(self):
+        zones = []
+        for i, (name, poly) in enumerate(zip(('Center', 'Periphery'), self.polygons())):
+            x, y, w, h = cv2.boundingRect(poly)
+            zones.append(dict(zone_id=f'arena-{i}', label=name, shape='polygon', bbox=[x,y,x+w,y+h], points=poly.tolist(), color=[60,220,120] if i==0 else [255,160,60], alpha=50, enabled=True, group_id='', group_name=''))
+        return json.dumps(dict(version=1, zones=zones))
+
+    def draw(self, frame):
+        for name, poly in zip(('Center', 'Periphery'), self.polygons()):
+            cv2.polylines(frame, [poly.astype(np.int32)], True, (70,220,80), 2)
+            cv2.putText(frame, name, tuple(poly[0].astype(int)), cv2.FONT_HERSHEY_SIMPLEX, .6, (70,220,80), 2)
+        return frame
+
+
+def validate_video(calibration, video):
+    frame, size, segments = background(video, with_segments=True)
+    cal = calibration.scaled(size)
+    if cal.data.get('approved_source') == source_signature(video):
+        return cal, frame
+    for segment in segments:
+        temporal = detect(segment) * np.asarray(size)/np.asarray(segment.shape[1::-1])
+        if np.max(np.linalg.norm(temporal-cal.corners, axis=1)) > .02*np.linalg.norm(size):
+            raise ValueError('Needs arena review: boundary changes across the recording.')
+    candidate = detect(frame) * np.asarray(size)/np.asarray(frame.shape[1::-1])
+    area, _ = cv2.intersectConvexConvex(cal.corners, candidate.astype(np.float32))
+    union = abs(cv2.contourArea(cal.corners))+abs(cv2.contourArea(candidate.astype(np.float32)))-area
+    if area/max(union, 1) < .90 or np.max(np.linalg.norm(candidate-cal.corners, axis=1)) > .02*np.linalg.norm(size):
+        raise ValueError('Needs arena review: floor boundary differs from approved calibration.')
+    return cal, frame
+
+
+def source_signature(video):
+    p = Path(video).resolve()
+    stat = p.stat()
+    return dict(path=str(p), size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+
+
+class Measurements:
+    def __init__(self, calibration, fps):
+        self.cal = calibration
+        if not math.isfinite(fps) or fps <= 0:
+            raise ValueError('Video FPS must be positive and finite.')
+        self.dt = 1/float(fps)
+        self.previous = None
+        self.last_zone = None
+        self.times = dict(Center=0., Periphery=0., Missing=0.)
+        self.distance = self.valid_interval_duration = 0.
+        self.transitions = 0
+
+    def update(self, point):
+        if not self.cal.contains(point):
+            self.previous = self.last_zone = None
+            self.times['Missing'] += self.dt
+            return [float('nan'), float('nan'), float('nan'), 0., 'Missing']
+        current = self.cal.map(point)
+        step = 0.
+        speed = float('nan')
+        if self.previous is not None:
+            current = .75*self.previous + .25*current
+            step = float(np.linalg.norm(current-self.previous))
+            self.distance += step
+            self.valid_interval_duration += self.dt
+            speed = step/self.dt
+        x, y = map(float, current)
+        b = self.cal.border
+        eps = 1e-5
+        zone = 'Center' if b-eps <= x <= self.cal.width-b+eps and b-eps <= y <= self.cal.height-b+eps else 'Periphery'
+        if self.last_zone is not None and self.last_zone != zone:
+            self.transitions += 1
+        self.times[zone] += self.dt
+        self.previous, self.last_zone = current, zone
+        return [x, y, speed, step, zone]
+
+    def summary(self):
+        c, p, m = [self.times[k] for k in ('Center','Periphery','Missing')]
+        return dict(analyzed_sec=c+p+m, valid_sec=c+p, missing_sec=m, center_sec=c, periphery_sec=p, center_percent=100*c/(c+p) if c+p else '', periphery_percent=100*p/(c+p) if c+p else '', transitions=self.transitions, distance_cm=self.distance, mean_speed_cm_s=self.distance/self.valid_interval_duration if self.valid_interval_duration else '')
+
+
+def write_summary(path, rows):
+    rows = list(rows)
+    if not rows:
+        return
+    keys = list(dict.fromkeys(k for row in rows for k in row))
+    path = Path(path)
+    temp = path.with_suffix(path.suffix+'.part')
+    with temp.open('w', newline='', encoding='utf-8') as f:
+        writer = csv.DictWriter(f, fieldnames=keys)
+        writer.writeheader()
+        writer.writerows(rows)
+    temp.replace(path)

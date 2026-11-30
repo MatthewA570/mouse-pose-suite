@@ -1,0 +1,18 @@
+from __future__ import annotations
+ACCENT="#4f8cff"; BG_0="#0d1117"; BG_1="#141a23"; BG_2="#1b222d"; BG_3="#232c39"; BORDER="#2d3748"; BORDER_LIGHT="#3a455a"; TEXT="#e6edf3"; TEXT_DIM="#a0aec0"; TEXT_MUTED="#7a8696"
+GLOBAL_QSS=f"""
+QWidget {{ background:{BG_0}; color:{TEXT}; font-family:'Segoe UI','Microsoft JhengHei',Arial; font-size:13px; }}
+QLabel {{ background:transparent; }} QLabel#mainTitle {{ font-size:26px; font-weight:800; color:white; }} QLabel#subtitle {{ color:{TEXT_DIM}; }} QLabel#statusLabel {{ color:#cfe3ff; font-weight:600; }}
+QGroupBox {{ background:{BG_1}; border:1px solid {BORDER}; border-radius:12px; margin-top:14px; padding:14px 12px 12px; font-weight:700; }} QGroupBox::title {{ subcontrol-origin:margin; left:14px; padding:0 6px; color:#c8d4e6; }}
+QFrame#topTabs {{ background:{BG_1}; border-bottom:1px solid {BORDER}; }} QPushButton#tabItem {{ background:transparent; color:{TEXT_DIM}; padding:10px 18px; border:none; border-bottom:3px solid transparent; border-radius:0; font-weight:600; min-width:130px; }} QPushButton#tabItem:hover {{ background:{BG_2}; color:{TEXT}; }} QPushButton#tabItem:checked {{ color:{ACCENT}; background:{BG_0}; border-bottom:3px solid {ACCENT}; }} QFrame#tabSeparator {{ background:{BORDER}; max-width:1px; min-width:1px; margin:8px 6px; }}
+QPushButton#helpButton {{ background:{BG_3}; border:1px solid {BORDER_LIGHT}; border-radius:15px; font-weight:900; padding:0; min-width:0; }}
+QFrame#logDock {{ background:{BG_1}; border-top:1px solid {BORDER}; }} QPushButton#logDockHandle {{ background:{BG_1}; color:{TEXT_DIM}; text-align:left; padding:4px 12px; border:none; border-radius:0; }} QPlainTextEdit#logDockView {{ background:{BG_0}; border:none; padding:6px 10px; font-family:Consolas,monospace; font-size:12px; }}
+QLineEdit,QTextEdit,QPlainTextEdit,QDoubleSpinBox,QSpinBox,QComboBox {{ background:{BG_2}; border:1px solid {BORDER_LIGHT}; border-radius:8px; padding:6px 8px; color:{TEXT}; selection-background-color:{ACCENT}; }}
+QPushButton {{ background:{BG_3}; color:{TEXT}; border:1px solid {BORDER_LIGHT}; border-radius:9px; padding:7px 14px; font-weight:600; min-width:44px; }} QPushButton:hover {{ border-color:{ACCENT}; background:#2c3645; }} QPushButton:disabled {{ background:{BG_2}; color:{TEXT_MUTED}; border-color:{BORDER}; }} QPushButton#primary {{ background:{ACCENT}; color:white; border:none; }} QPushButton#danger {{ background:#e25555; color:white; border:none; }}
+QCheckBox {{ spacing:8px; }} QSlider::groove:horizontal {{ height:6px; background:{BG_2}; border-radius:3px; }} QSlider::handle:horizontal {{ background:{ACCENT}; width:16px; height:16px; margin:-6px 0; border-radius:8px; }}
+QTabWidget::pane {{ background:{BG_1}; border:1px solid {BORDER}; border-radius:10px; }} QTabBar::tab {{ background:{BG_2}; color:{TEXT_DIM}; border:1px solid {BORDER}; padding:9px 16px; font-weight:700; }} QTabBar::tab:selected {{ background:{ACCENT}; color:white; border-color:{ACCENT}; }}
+QProgressBar {{ background:{BG_2}; border:1px solid {BORDER}; border-radius:8px; text-align:center; min-height:22px; }} QProgressBar::chunk {{ background:{ACCENT}; border-radius:7px; }}
+QListWidget,QTreeWidget,QTableWidget {{ background:{BG_2}; border:1px solid {BORDER}; border-radius:8px; color:{TEXT}; padding:4px; }} QListWidget::item {{ padding:6px 10px; }} QListWidget::item:selected {{ background:{ACCENT}; color:white; }}
+QScrollArea {{ background:transparent; border:none; }} QSplitter::handle {{ background:{BORDER}; }} QToolTip {{ background:#2a3441; color:{TEXT}; border:1px solid {BORDER_LIGHT}; padding:4px 8px; }} QStatusBar {{ background:{BG_1}; color:{TEXT_DIM}; border-top:1px solid {BORDER}; }}
+"""
+def apply_global_style(app): app.setStyleSheet(GLOBAL_QSS)

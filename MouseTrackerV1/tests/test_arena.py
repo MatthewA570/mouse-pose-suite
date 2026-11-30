@@ -1,0 +1,360 @@
+import csv
+import json
+import queue
+import threading
+from types import SimpleNamespace
+import cv2
+import numpy as np
+import pytest
+from mouse_pose_suite.common.arena import Calibration, Measurements, detect, validate_video
+
+
+def calibration():
+    return Calibration(dict(version=1, image_size=[200,150], corners=[[20,20],[180,20],[180,130],[20,130]], width_cm=40, height_cm=30, border_cm=5))
+
+
+def test_mapping_scaling_and_validation():
+    cal = calibration()
+    np.testing.assert_allclose(cal.map([100,75]), [20,15], atol=1e-5)
+    np.testing.assert_allclose(cal.scaled([400,300]).map([200,150]), [20,15], atol=1e-5)
+    with pytest.raises(ValueError): cal.scaled([400,200])
+    with pytest.raises(ValueError): Calibration(dict(cal.data, border_cm=16))
+    with pytest.raises(ValueError): Calibration(dict(cal.data, corners=[[20,20],[180,130],[180,20],[20,130]]))
+    with pytest.raises(ValueError): Calibration(dict(cal.data, image_size=[200,150,1]))
+    restored = Calibration(json.loads(json.dumps(cal.data)))
+    np.testing.assert_allclose(restored.matrix, cal.matrix)
+
+
+@pytest.mark.parametrize('corners', [
+    [[20,20],[180,20],[180,130],[20,130]],
+    [[35,20],[165,30],[185,130],[10,120]],
+])
+def test_physical_grid(corners):
+    cal = Calibration(dict(calibration().data, corners=corners))
+    lines = cal.grid_segments(5)
+    assert lines.shape == (16, 2, 2)
+    physical = cv2.perspectiveTransform(lines.reshape(-1,1,2), cal.matrix).reshape(-1,2,2)
+    np.testing.assert_allclose(physical[:9,:,0], np.repeat(np.arange(0,41,5)[:,None],2,axis=1), atol=1e-4)
+    np.testing.assert_allclose(physical[:9,:,1], np.tile([0,30],(9,1)), atol=1e-4)
+    np.testing.assert_allclose(physical[9:,:,1], np.repeat(np.arange(0,31,5)[:,None],2,axis=1), atol=1e-4)
+    np.testing.assert_allclose(physical[9:,:,0], np.tile([0,40],(7,1)), atol=1e-4)
+    np.testing.assert_allclose(cal.scaled([400,300]).grid_segments(5), lines*2, atol=1e-4)
+    partial = cv2.perspectiveTransform(cal.grid_segments(7).reshape(-1,1,2), cal.matrix).reshape(-1,2,2)
+    np.testing.assert_allclose(partial[:7,0,0], [0,7,14,21,28,35,40], atol=1e-4)
+    np.testing.assert_allclose(partial[7:,0,1], [0,7,14,21,28,30], atol=1e-4)
+    assert cal.grid_segments(100).shape == (4,2,2)
+    for spacing in (0, -1, float('nan'), float('inf'), 1e-300, .07):
+        with pytest.raises(ValueError): cal.grid_segments(spacing)
+
+
+def test_tracker_grid_display_and_source_changes(tmp_path, monkeypatch):
+    from PyQt5.QtWidgets import QApplication, QFileDialog
+    from PyQt5.QtGui import QColor
+    from mouse_pose_suite.tools.tracker.view import TrackerView
+    from mouse_pose_suite.common import arena_dialog
+    app = QApplication.instance() or QApplication([])
+    video = tmp_path/'grid.avi'
+    writer = cv2.VideoWriter(str(video),cv2.VideoWriter_fourcc(*'MJPG'),10,(200,150))
+    for _ in range(3): writer.write(np.zeros((150,200,3),np.uint8))
+    writer.release()
+    monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *args: (str(video), ''))
+    monkeypatch.setattr(arena_dialog, 'ArenaDialog', lambda *args: SimpleNamespace(
+        calibration=calibration().data, exec_=lambda: 1))
+    view = TrackerView(SimpleNamespace(log_line=lambda *args: None))
+    def assert_grid_at(x, y):
+        image = view.preview.grab().toImage()
+        x,y = view.preview.img_to_view(x,y)
+        # Antialiasing distributes a thin line across neighboring pixels.
+        colors = [QColor(image.pixel(round(x)+dx,round(y)+dy))
+                  for dx in (-1,0,1) for dy in (-1,0,1)]
+        assert any(c.red() > 180 and c.blue() > 180 and c.green() < 160 for c in colors)
+    try:
+        assert not view.show_arena_grid.isEnabled()
+        view.open_video()
+        view.setup_arena()
+        assert view.show_arena_grid.isChecked()
+        assert view.grid_spacing.value() == 5
+        original = view.preview.arena_grid_segments.copy()
+        frame = view.preview.frame_bgr.copy()
+        view.preview.set_edit_enabled(False)
+        view.preview.set_show_zones(False)
+        assert_grid_at(60,60)
+        # Canvas-only painting leaves the frames consumed by inference/export intact.
+        np.testing.assert_array_equal(view.preview.frame_bgr, frame)
+        view.preview.crop = [40,30,160,120]
+        view.apply_roi()
+        assert view.preview.arena_grid_offset == (40,30)
+        assert view.preview.frame_bgr.shape[:2] == (90,120)
+        np.testing.assert_array_equal(view.preview.arena_grid_segments, original)
+        assert_grid_at(60-40,60-30)
+        view.preview.resize(1100,700)
+        assert_grid_at(60-40,60-30)
+        view.reset_full_roi()
+        assert view.preview.arena_grid_offset == (0,0)
+        view.show_arena_grid.setChecked(False)
+        assert not len(view.preview.arena_grid_segments)
+        view.show_arena_grid.setChecked(True)
+        view.grid_spacing.setValue(.01)
+        assert not len(view.preview.arena_grid_segments)
+        assert 'Increase cell size' in view.grid_status.text()
+        view.grid_spacing.setValue(7)
+        assert len(view.preview.arena_grid_segments) == 13
+        monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *args: ('', ''))
+        view.open_video()
+        assert view.grid_calibration is not None
+        monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *args: (str(video), ''))
+        view.open_video()
+        assert view.grid_calibration is None and view.arena_calibration is None
+        assert not view.show_arena_grid.isEnabled()
+        assert not len(view.preview.arena_grid_segments)
+        view.setup_arena()
+        from mouse_pose_suite.tools.tracker import view as tracker_view
+        def webcam(window):
+            window.cap = object()
+            window.source_mode = 'webcam'
+        view.cleanup()
+        monkeypatch.setattr(tracker_view.LegacyMainWindow, 'open_webcam', webcam)
+        view.open_webcam()
+        assert view.grid_calibration is None and not len(view.preview.arena_grid_segments)
+        view.cap = None
+    finally:
+        view.cleanup()
+        view.close()
+
+
+def test_time_distance_gaps_and_boundaries():
+    cal = calibration()
+    state = Measurements(cal, 10)
+    assert state.update([100,75])[-1] == 'Center'
+    row = state.update([140,75])
+    assert row[2] == pytest.approx(25)
+    assert row[3] == pytest.approx(2.5)
+    state.update(None)
+    state.update([21,75])
+    state.update([-1,75])
+    summary = state.summary()
+    assert summary['analyzed_sec'] == pytest.approx(.5)
+    assert summary['center_sec'] == pytest.approx(.2)
+    assert summary['periphery_sec'] == pytest.approx(.1)
+    assert summary['missing_sec'] == pytest.approx(.2)
+    assert summary['distance_cm'] == pytest.approx(2.5)
+    assert summary['transitions'] == 0
+    inv = np.linalg.inv(cal.matrix)
+    p = cv2.perspectiveTransform(np.float32([[[5,5]]]), inv)[0,0]
+    assert Measurements(cal,10).update(p)[-1] == 'Center'
+
+
+def test_perspective():
+    cal = Calibration(dict(calibration().data, corners=[[35,20],[165,30],[185,130],[10,120]]))
+    points = cv2.perspectiveTransform(np.float32([[[20,15],[30,15]]]), np.linalg.inv(cal.matrix))[0]
+    state = Measurements(cal, 10)
+    state.update(points[0])
+    assert state.update(points[1])[3] == pytest.approx(2.5, abs=1e-5)
+
+
+def test_dark_floor_and_ambiguity():
+    frame = np.full((300,400,3), 220, np.uint8)
+    polygon = np.int32([[70,40],[330,60],[350,260],[50,250]])
+    cv2.fillConvexPoly(frame, polygon, (20,20,20))
+    cv2.circle(frame,(150,150),15,(255,255,255),-1)
+    np.testing.assert_allclose(detect(frame), polygon, atol=4)
+    with pytest.raises(ValueError): detect(np.zeros_like(frame))
+    frame[:] = 220
+    cv2.rectangle(frame,(20,50),(170,250),(10,10,10),-1)
+    cv2.rectangle(frame,(220,50),(370,250),(10,10,10),-1)
+    with pytest.raises(ValueError): detect(frame)
+
+
+class Tensor:
+    def __init__(self, value): self.value = np.array(value, dtype=np.float32)
+    def detach(self): return self
+    def cpu(self): return self
+    def numpy(self): return self.value
+    def __len__(self): return len(self.value)
+
+
+def result(point):
+    return SimpleNamespace(keypoints=SimpleNamespace(xy=Tensor([[point]*7]), conf=Tensor([[1]*7])), boxes=SimpleNamespace(conf=Tensor([.9])))
+
+
+def test_worker_exports_and_resets(tmp_path):
+    from multi_gpu_worker import _process_video
+    video = tmp_path/'input.avi'
+    writer = cv2.VideoWriter(str(video),cv2.VideoWriter_fourcc(*'MJPG'),10,(200,150))
+    for _ in range(6): writer.write(np.zeros((150,200,3),np.uint8))
+    writer.release()
+    sizes = []
+    class Model:
+        def predict(self, frames, **kwargs):
+            sizes.append(kwargs['imgsz'])
+            return [result([100,75]) for _ in frames]
+    task = dict(video=str(video), output_dir=str(tmp_path), model_path='fake', export_json=False, export_csv=True, export_annotated=True, export_raw=True, arena_calibration=calibration().data, imgsz=1280)
+    for _ in range(2):
+        output = _process_video(Model(),None,dict(device='cpu',name='CPU',kind='cpu'),task,queue.Queue(),0,threading.Event(),dict(batch=2,max_batch=2))
+        assert output['arena_summary']['center_sec'] == pytest.approx(.6)
+        assert output['arena_summary']['distance_cm'] == 0
+    with (tmp_path/'input_CSV.csv').open(encoding='utf-8-sig') as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 6
+    assert rows[0]['zone'] == 'Center'
+    assert rows[0]['zone_layout'] and not rows[1]['zone_layout']
+    assert len(json.loads(rows[0]['zone_layout'])['zones']) == 2
+    assert (tmp_path/'input_ARENA_PREVIEW.png').exists()
+    assert (tmp_path/'input_ANNOTATIONVIDEO.mp4').exists()
+    assert (tmp_path/'input_ROIVIDEO.mp4').exists()
+    assert sizes and set(sizes) == {1280}
+    task.pop('arena_calibration')
+    task['imgsz'] = 640
+    _process_video(Model(),None,dict(device='cpu',name='CPU',kind='cpu'),task,queue.Queue(),0,threading.Event(),dict(batch=2,max_batch=2))
+    assert sizes[-1] == 640
+    with (tmp_path/'input_CSV.csv').open(encoding='utf-8-sig') as f:
+        reader = csv.DictReader(f)
+        assert 'arena_x_cm' not in reader.fieldnames
+
+
+def test_detection_filter():
+    from multi_gpu_worker import _extract_single
+    assert _extract_single(result([0,0]), calibration())[0] is None
+    assert _extract_single(result([100,75]), calibration())[0] is not None
+
+
+def test_video_layout_validation(monkeypatch):
+    import mouse_pose_suite.common.arena as arena
+    frame = np.full((150,200,3),230,np.uint8)
+    cv2.rectangle(frame,(20,20),(180,130),(10,10,10),-1)
+    monkeypatch.setattr(arena,'background',lambda video, **kwargs:(frame,(200,150),[frame]*3))
+    monkeypatch.setattr(arena,'source_signature',lambda video:{})
+    validate_video(calibration(), 'test')
+    shifted = Calibration(dict(calibration().data,corners=[[30,20],[190,20],[190,130],[30,130]]))
+    with pytest.raises(ValueError): validate_video(shifted,'test')
+
+
+def test_zone_csv_roundtrip_and_invalidation(tmp_path):
+    from mouse_pose_suite.tools.zone_csv.view import decode_zone_layout, apply_zones_to_csv
+    from mouse_pose_suite.tools.tracker.legacy import classify_point_zone
+    from mouse_pose_suite.common.arena import write_summary
+    zones = decode_zone_layout(calibration().layout())
+    assert classify_point_zone((100,75), zones) == 'Center'
+    assert classify_point_zone((21,75), zones) == 'Periphery'
+    assert classify_point_zone((0,0), zones) == 'Outside'
+    path = tmp_path/'video_CSV.csv'
+    write_summary(path,[dict(center_x=100,center_y=75,detected=1)])
+    write_summary(tmp_path/'video_ARENA_SUMMARY.csv',[dict(video='/source/video.mp4',center_sec=4)])
+    write_summary(tmp_path/'arena_batch_summary.csv',[dict(video='/source/video.mp4',center_sec=4,status='Completed')])
+    apply_zones_to_csv(path,zones,fps=30)
+    with (tmp_path/'arena_batch_summary.csv').open() as f: row = next(csv.DictReader(f))
+    assert row['status'] == 'Invalidated'
+    assert row['center_sec'] == ''
+    with (tmp_path/'video_ARENA_SUMMARY.csv').open() as f: row = next(csv.DictReader(f))
+    assert row['video'] == '/source/video.mp4'
+
+
+def test_gui_editor_preview():
+    from PyQt5.QtWidgets import QApplication
+    from mouse_pose_suite.common.arena_dialog import ArenaDialog
+    app = QApplication.instance() or QApplication([])
+    dialog = ArenaDialog(calibration=calibration().data)
+    assert dialog.current().width == 40
+    assert dialog.canvas.pixmap() is not None
+    dialog.confirm()
+    assert dialog.calibration['border_cm'] == 5
+    dialog.close()
+
+
+def test_batch_flags_and_preserves_other_results(tmp_path, monkeypatch):
+    import mouse_pose_suite.tools.batch_predict.workers as workers
+    import mouse_pose_suite.common.arena as arena
+    from mouse_pose_suite.common.arena import write_summary
+    good, bad = tmp_path/'good.avi', tmp_path/'bad.avi'
+    good.touch(); bad.touch()
+    monkeypatch.setattr(workers, 'video_info', lambda path:(200,150,10,10))
+    def validate(cal, path):
+        if path == str(bad): raise ValueError('Shifted arena')
+        return cal, None
+    monkeypatch.setattr(arena,'validate_video',validate)
+    monkeypatch.setattr(workers,'discover_runtime_devices',lambda:([dict(kind='cpu')],{}))
+    write_summary(tmp_path/'arena_batch_summary.csv',[dict(video='prior.mp4',status='Completed')])
+    cfg = workers.PredictConfig('model.pt',[str(good),str(bad)],str(tmp_path),arena_calibration=calibration().data)
+    worker = workers.PredictWorker(cfg)
+    def process(videos, *args):
+        assert videos == [str(good)]
+        worker._arena_rows.append(dict(video=str(good),status='Completed',center_sec=1))
+        return {str(good)},[],10,[{}]
+    monkeypatch.setattr(worker,'_run_whole_video_mode',process)
+    worker.run()
+    with (tmp_path/'arena_batch_summary.csv').open() as f: rows = {r['video']:r for r in csv.DictReader(f)}
+    assert rows[str(bad)]['status'] == 'Needs arena review'
+    assert rows[str(good)]['status'] == 'Completed'
+    assert rows['prior.mp4']['status'] == 'Completed'
+    worker = workers.PredictWorker(workers.PredictConfig('model.pt',[str(good),str(bad)],str(tmp_path)))
+    monkeypatch.setattr(worker,'_run_whole_video_mode',lambda videos,*args:(set(videos),[],10,[{}]))
+    worker.run()
+    with (tmp_path/'arena_batch_summary.csv').open() as f: rows = {r['video']:r for r in csv.DictReader(f)}
+    assert rows[str(good)]['status'] == 'Invalidated'
+    assert rows['prior.mp4']['status'] == 'Completed'
+
+
+def test_failed_plain_run_does_not_invalidate_arena_results(tmp_path, monkeypatch):
+    import mouse_pose_suite.tools.batch_predict.workers as workers
+    from mouse_pose_suite.common.arena import write_summary
+    video = tmp_path/'video.avi'
+    video.touch()
+    write_summary(tmp_path/'arena_batch_summary.csv',[dict(video=str(video),status='Completed')])
+    monkeypatch.setattr(workers, 'video_info', lambda path:(200,150,10,10))
+    monkeypatch.setattr(workers, 'discover_runtime_devices', lambda:([dict(kind='cpu')],{}))
+    worker = workers.PredictWorker(workers.PredictConfig('missing.pt',[str(video)],str(tmp_path)))
+    def fail(*args):
+        raise RuntimeError('failed')
+    monkeypatch.setattr(worker, '_run_whole_video_mode', fail)
+    worker.run()
+    with (tmp_path/'arena_batch_summary.csv').open() as f:
+        assert next(csv.DictReader(f))['status'] == 'Completed'
+
+    worker = workers.PredictWorker(workers.PredictConfig('model.pt',[str(video)],str(tmp_path),export_csv=False))
+    monkeypatch.setattr(worker, '_run_whole_video_mode', lambda videos,*args:(set(videos),[],10,[{}]))
+    worker.run()
+    with (tmp_path/'arena_batch_summary.csv').open() as f:
+        assert next(csv.DictReader(f))['status'] == 'Completed'
+
+
+def test_transition_and_no_model_identity_assumption():
+    state = Measurements(calibration(),10)
+    assert state.update([21,75])[-1] == 'Periphery'
+    assert state.update([160,75])[-1] == 'Center'
+    assert state.summary()['transitions'] == 1
+
+
+def test_calibration_in_qt_worker_subprocess():
+    """A native stack overflow kills Python, so exercise this in a child process."""
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    code = """
+import numpy as np
+from PyQt5.QtCore import QThread
+from mouse_pose_suite.common.arena import Calibration
+class Worker(QThread):
+    def run(self):
+        for corners in ([[20,20],[180,20],[180,130],[20,130]],
+                        [[35,20],[165,30],[185,130],[10,120]]):
+            for _ in range(25):
+                cal = Calibration(dict(version=1, image_size=[200,150], corners=corners,
+                                       width_cm=40, height_cm=30, border_cm=5))
+                mapped = cal.map([100,75])
+                import cv2
+                restored = cv2.perspectiveTransform(np.float32([[mapped]]), cal.inverse)[0,0]
+                assert np.allclose(restored, [100,75], atol=1e-4)
+                assert np.isfinite(cal.scaled([400,300]).grid_segments(5)).all()
+        print('Worker calibration completed', flush=True)
+worker = Worker()
+worker.start()
+assert worker.wait(10000)
+"""
+    env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1]),
+               PYTHONDONTWRITEBYTECODE='1')
+    result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                            env=env, timeout=20)
+    assert result.returncode == 0, result.stderr
+    assert 'Worker calibration completed' in result.stdout

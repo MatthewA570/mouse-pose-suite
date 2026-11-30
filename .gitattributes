@@ -1,0 +1,2 @@
+# Preserve exact exported evaluation bytes and their recorded hashes.
+docs/model/*.csv -text whitespace=cr-at-eol

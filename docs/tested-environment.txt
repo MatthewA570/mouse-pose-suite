@@ -1,0 +1,11 @@
+Python 3.10.11
+macOS-27.2.1-arm64-arm-64bit
+PyQt5==5.15.11
+opencv-python==4.8.1.78
+numpy==1.26.4
+ultralytics==8.4.152
+torch==2.14.0
+pytest==9.1.1
+PyYAML==6.0.2
+
+Observed development environment; this is not a portable dependency lockfile.
