@@ -1,0 +1,42 @@
+{
+  "status": "complete",
+  "videos_root": "/home/jovyan/yolo-project/videos",
+  "old_model": "/home/jovyan/yolo-project/best.pt",
+  "new_model": "/home/jovyan/yolo-project/rodent_finetune_20261022/runs/pose/cloud_runs/finetune/weights/best.pt",
+  "old_model_sha256": "932f4eba4f295c1cb349bed8c7070908feb878b18afa488b3d203a85f1eade00",
+  "new_model_sha256": "fa5843c4f91d083282b29e118fbeec92d44ee39eeebde9b9b40aa5b6af3737c6",
+  "settings": {
+    "imgsz": 1280,
+    "batch": 2,
+    "requested_device": null,
+    "diagnostic_conf": 0.05,
+    "detection_conf": 0.25,
+    "keypoint_conf": 0.2,
+    "iou": 0.7,
+    "limit_frames": null
+  },
+  "versions": {
+    "torch": "2.5.1+cu124",
+    "ultralytics": "8.4.152",
+    "opencv": "5.0.0"
+  },
+  "videos": [
+    "1.mp4",
+    "10.mp4",
+    "2.mp4",
+    "3.mp4",
+    "4.mp4",
+    "5.mp4",
+    "6.mp4",
+    "7.mp4",
+    "8.mp4",
+    "9.mp4",
+    "EPMD33.mp4",
+    "EPMD63.mp4",
+    "RAT1EPMD84.mp4",
+    "RAT7EPMD77.mp4",
+    "RAT7EPMD84.mp4"
+  ],
+  "compared": 15,
+  "failed": 0
+}

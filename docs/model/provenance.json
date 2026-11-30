@@ -1,0 +1,104 @@
+{
+  "retained": {
+    "path": "MouseTrackerV1/best.pt",
+    "sha256": "fa5843c4f91d083282b29e118fbeec92d44ee39eeebde9b9b40aa5b6af3737c6"
+  },
+  "previous": {
+    "path": "runs/new_video_split_20261022/rodent_finetune_20261022/weights/improved.pt",
+    "sha256": "932f4eba4f295c1cb349bed8c7070908feb878b18afa488b3d203a85f1eade00"
+  },
+  "cloud_checkpoints": [
+    {
+      "path": "h200zip/finetune/weights/last.pt",
+      "bytes": 126260274,
+      "sha256": "31d76a108883a5337cbd0e01b17d5c418c4aa905f9eff36002ace12951de2c4d"
+    },
+    {
+      "path": "h200zip/finetune/weights/best.pt",
+      "bytes": 126260274,
+      "sha256": "fa5843c4f91d083282b29e118fbeec92d44ee39eeebde9b9b40aa5b6af3737c6"
+    },
+    {
+      "path": "h200export3/review_finetune/weights/last.pt",
+      "bytes": 126340210,
+      "sha256": "105e5a133790a7aef83827348366fbc0aadd8f5eebb491e461d75d7ce18a9209"
+    },
+    {
+      "path": "h200export3/review_finetune/weights/best.pt",
+      "bytes": 126340210,
+      "sha256": "e284a8d813d3af6e42706c8a674faf190a15ee033497410a432f4451d09de2ca"
+    }
+  ],
+  "evidence": [
+    {
+      "file": "video-overall.json",
+      "source": "latest_model_comparison/overall.json",
+      "sha256": "ddf7495d2782b350c2d81729077b7ef18a544af6d78b62de69b7fb72e1e114ec"
+    },
+    {
+      "file": "video-run.json",
+      "source": "latest_model_comparison/run.json",
+      "sha256": "4bfb5ac43a720f75442d5728939396e3b59fb17bc1104f09bfb9248a7e8142f9"
+    },
+    {
+      "file": "video-summary.csv",
+      "source": "latest_model_comparison/summary.csv",
+      "sha256": "6c6f0f896192b20e88184aa6342a809d54057abebddefd3ca3c7f9aecbb1df63"
+    },
+    {
+      "file": "matched-metrics.json",
+      "source": "runs/h200export3_review/matched_metrics.json",
+      "sha256": "987eda1e2fb1ca51e23de0d6b807ee3b206830ecd69f29a9c917a68e5e91c68a"
+    },
+    {
+      "file": "production-summary.json",
+      "source": "runs/h200export3_review/production_summary.json",
+      "sha256": "b9c31a8162d897cbae0de5207215e6c941083fa79f0368441c8bea6d8054d648"
+    },
+    {
+      "file": "paired-center-errors.json",
+      "source": "runs/h200export3_review/paired_center_errors.json",
+      "sha256": "0791fec04d01a179336cf8f69e7746a1f6ff9db5cdeb30e62d13186c79db0436"
+    },
+    {
+      "file": "production-per-image.csv",
+      "source": "runs/h200export3_review/production_per_image.csv",
+      "sha256": "ffeed970a66eeb3b906eeb53a70688f9d41cefbbe4a6d5f84dbf154962556ce4"
+    },
+    {
+      "file": "new-failures.csv",
+      "source": "runs/h200export3_review/new_failures.csv",
+      "sha256": "e9bf5a11bf7c175c321f20ff2d002f88d94764e64cf00001ca96719839cbb1d5"
+    },
+    {
+      "file": "center-support-summary.json",
+      "source": "runs/poster_validation_20261104/center_audit/summary.json",
+      "sha256": "417a91c9072506705a71150928a90c837aad36c4998b0f697c6ed241193d676e"
+    },
+    {
+      "file": "video-review-summary.json",
+      "source": "runs/poster_validation_20261104/video_review/summary.json",
+      "sha256": "5470254dd78f4aaae4e281dc8e4fbe122e803bbd9e2d13b489c5277e79183dc6"
+    },
+    {
+      "file": "training-args.yaml",
+      "source": "h200zip/finetune/args.yaml",
+      "sha256": "256151020c59af0ca41027a06ee76f69a42b239f94c60095cfa97f46104b5546"
+    },
+    {
+      "file": "training-results.csv",
+      "source": "h200zip/finetune/results.csv",
+      "sha256": "62430cdb3ccf5cd35d6f2f12815c6d6b0415bcc27b8437ad43f9be329175daff"
+    }
+  ],
+  "checkpoint_layout": {
+    "task": "pose",
+    "classes": {
+      "0": "mouse"
+    },
+    "keypoint_shape": [
+      9,
+      3
+    ]
+  }
+}

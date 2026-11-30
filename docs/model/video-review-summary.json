@@ -1,0 +1,2090 @@
+{
+  "video_sha256": "50c4a670f55a395bb6469c2e93ba79c2ea94953caddbd93e69137d9c2bac5944",
+  "checkpoint_sha256": "fa5843c4f91d083282b29e118fbeec92d44ee39eeebde9b9b40aa5b6af3737c6",
+  "fps": 60.0,
+  "decoded_prediction_frames": 18130,
+  "advertised_video_frames": 18131,
+  "support_counts": {
+    "body_supported": 17492,
+    "head_fallback": 638
+  },
+  "windows": [
+    {
+      "start_sec": 214.78333333333333,
+      "end_sec": 218.83333333333334,
+      "frames": 244,
+      "support_counts": {
+        "body_supported": 234,
+        "head_fallback": 10
+      }
+    },
+    {
+      "start_sec": 238.46666666666667,
+      "end_sec": 242.46666666666667,
+      "frames": 241,
+      "support_counts": {
+        "body_supported": 229,
+        "head_fallback": 12
+      }
+    },
+    {
+      "start_sec": 250.15,
+      "end_sec": 254.15,
+      "frames": 241,
+      "support_counts": {
+        "head_fallback": 76,
+        "body_supported": 165
+      }
+    },
+    {
+      "start_sec": 255.1,
+      "end_sec": 259.1166666666667,
+      "frames": 242,
+      "support_counts": {
+        "body_supported": 232,
+        "head_fallback": 10
+      }
+    },
+    {
+      "start_sec": 267.1,
+      "end_sec": 272.21666666666664,
+      "frames": 308,
+      "support_counts": {
+        "body_supported": 213,
+        "head_fallback": 95
+      }
+    }
+  ],
+  "support_transitions": [
+    {
+      "frame": 13005,
+      "time_sec": 216.75,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 79.81923139193964
+    },
+    {
+      "frame": 13009,
+      "time_sec": 216.817,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 13.049969348623028
+    },
+    {
+      "frame": 13011,
+      "time_sec": 216.85,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 12.435742840699103
+    },
+    {
+      "frame": 13017,
+      "time_sec": 216.95,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 30.995073802138286
+    },
+    {
+      "frame": 13163,
+      "time_sec": 219.383,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 29.418813708237806
+    },
+    {
+      "frame": 13164,
+      "time_sec": 219.4,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.27064228881898
+    },
+    {
+      "frame": 13169,
+      "time_sec": 219.483,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.36508417050797
+    },
+    {
+      "frame": 13173,
+      "time_sec": 219.55,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.950192677512092
+    },
+    {
+      "frame": 13175,
+      "time_sec": 219.583,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.557886826584397
+    },
+    {
+      "frame": 13177,
+      "time_sec": 219.617,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.981062356094007
+    },
+    {
+      "frame": 13178,
+      "time_sec": 219.633,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 29.269473859295783
+    },
+    {
+      "frame": 13187,
+      "time_sec": 219.783,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 31.36546667913619
+    },
+    {
+      "frame": 13198,
+      "time_sec": 219.967,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 31.621843716013824
+    },
+    {
+      "frame": 13200,
+      "time_sec": 220.0,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 28.414758489207706
+    },
+    {
+      "frame": 13310,
+      "time_sec": 221.833,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 143.46720461485273
+    },
+    {
+      "frame": 13311,
+      "time_sec": 221.85,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.674131832287927
+    },
+    {
+      "frame": 13321,
+      "time_sec": 222.017,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 139.93005145428907
+    },
+    {
+      "frame": 13325,
+      "time_sec": 222.083,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 28.979475495598585
+    },
+    {
+      "frame": 13500,
+      "time_sec": 225.0,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 147.72000033847823
+    },
+    {
+      "frame": 13504,
+      "time_sec": 225.067,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 149.0511677243758
+    },
+    {
+      "frame": 13517,
+      "time_sec": 225.283,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 148.6636377867836
+    },
+    {
+      "frame": 13534,
+      "time_sec": 225.567,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 91.75926111297977
+    },
+    {
+      "frame": 13796,
+      "time_sec": 229.933,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 144.5925575539764
+    },
+    {
+      "frame": 13798,
+      "time_sec": 229.967,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 31.560014258551956
+    },
+    {
+      "frame": 14104,
+      "time_sec": 235.067,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.761212149328035
+    },
+    {
+      "frame": 14106,
+      "time_sec": 235.1,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.450845160031097
+    },
+    {
+      "frame": 14114,
+      "time_sec": 235.233,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.231211871673963
+    },
+    {
+      "frame": 14115,
+      "time_sec": 235.25,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.642463710747613
+    },
+    {
+      "frame": 14414,
+      "time_sec": 240.233,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 29.257710094947708
+    },
+    {
+      "frame": 14418,
+      "time_sec": 240.3,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 20.853798215193372
+    },
+    {
+      "frame": 14462,
+      "time_sec": 241.033,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 29.49473342819023
+    },
+    {
+      "frame": 14463,
+      "time_sec": 241.05,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 28.56315983920541
+    },
+    {
+      "frame": 14464,
+      "time_sec": 241.067,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.21728902641072
+    },
+    {
+      "frame": 14470,
+      "time_sec": 241.167,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 84.65790098980723
+    },
+    {
+      "frame": 14473,
+      "time_sec": 241.217,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 30.128267457655173
+    },
+    {
+      "frame": 14474,
+      "time_sec": 241.233,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 91.21453502594865
+    },
+    {
+      "frame": 14761,
+      "time_sec": 246.017,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 17.902541718985052
+    },
+    {
+      "frame": 14785,
+      "time_sec": 246.417,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 23.91051024131438
+    },
+    {
+      "frame": 14843,
+      "time_sec": 247.383,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 33.915011425620996
+    },
+    {
+      "frame": 14865,
+      "time_sec": 247.75,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.95665702310594
+    },
+    {
+      "frame": 14866,
+      "time_sec": 247.767,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 29.5104184992352
+    },
+    {
+      "frame": 14873,
+      "time_sec": 247.883,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.93216497348631
+    },
+    {
+      "frame": 14879,
+      "time_sec": 247.983,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 29.391978497542485
+    },
+    {
+      "frame": 14889,
+      "time_sec": 248.15,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.94993989977273
+    },
+    {
+      "frame": 14890,
+      "time_sec": 248.167,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 29.829906134615957
+    },
+    {
+      "frame": 14891,
+      "time_sec": 248.183,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.748393233920996
+    },
+    {
+      "frame": 14892,
+      "time_sec": 248.2,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 30.6152462018518
+    },
+    {
+      "frame": 14909,
+      "time_sec": 248.483,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.92307289679992
+    },
+    {
+      "frame": 14917,
+      "time_sec": 248.617,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.58670150634177
+    },
+    {
+      "frame": 14918,
+      "time_sec": 248.633,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.735482171977594
+    },
+    {
+      "frame": 14922,
+      "time_sec": 248.7,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.788648715454137
+    },
+    {
+      "frame": 14929,
+      "time_sec": 248.817,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.52020494508802
+    },
+    {
+      "frame": 14931,
+      "time_sec": 248.85,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.64338799785588
+    },
+    {
+      "frame": 14937,
+      "time_sec": 248.95,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.164450963458986
+    },
+    {
+      "frame": 14941,
+      "time_sec": 249.017,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 29.937778808722573
+    },
+    {
+      "frame": 14945,
+      "time_sec": 249.083,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 30.1241846362686
+    },
+    {
+      "frame": 14946,
+      "time_sec": 249.1,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 30.419763312688715
+    },
+    {
+      "frame": 14979,
+      "time_sec": 249.65,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 134.5606970849959
+    },
+    {
+      "frame": 14991,
+      "time_sec": 249.85,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 137.8072440040798
+    },
+    {
+      "frame": 15015,
+      "time_sec": 250.25,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 138.2189715632409
+    },
+    {
+      "frame": 15018,
+      "time_sec": 250.3,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 137.02655582039557
+    },
+    {
+      "frame": 15019,
+      "time_sec": 250.317,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.88610922953427
+    },
+    {
+      "frame": 15042,
+      "time_sec": 250.7,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.70266320157464
+    },
+    {
+      "frame": 15043,
+      "time_sec": 250.717,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 135.14275711261777
+    },
+    {
+      "frame": 15051,
+      "time_sec": 250.85,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.35937241284776
+    },
+    {
+      "frame": 15053,
+      "time_sec": 250.883,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 135.74211174134572
+    },
+    {
+      "frame": 15055,
+      "time_sec": 250.917,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.50818609958583
+    },
+    {
+      "frame": 15059,
+      "time_sec": 250.983,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 134.63896909884596
+    },
+    {
+      "frame": 15075,
+      "time_sec": 251.25,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.59492947746972
+    },
+    {
+      "frame": 15077,
+      "time_sec": 251.283,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 135.31754136105195
+    },
+    {
+      "frame": 15079,
+      "time_sec": 251.317,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.9182290938195
+    },
+    {
+      "frame": 15080,
+      "time_sec": 251.333,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.20696201002352
+    },
+    {
+      "frame": 15081,
+      "time_sec": 251.35,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.38020164232051
+    },
+    {
+      "frame": 15082,
+      "time_sec": 251.367,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.40977567608567
+    },
+    {
+      "frame": 15083,
+      "time_sec": 251.383,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.58788818925345
+    },
+    {
+      "frame": 15087,
+      "time_sec": 251.45,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.32595350849377
+    },
+    {
+      "frame": 15099,
+      "time_sec": 251.65,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.9644806557948
+    },
+    {
+      "frame": 15110,
+      "time_sec": 251.833,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.563068580052
+    },
+    {
+      "frame": 15113,
+      "time_sec": 251.883,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.9024477336593
+    },
+    {
+      "frame": 15115,
+      "time_sec": 251.917,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 135.96280263366154
+    },
+    {
+      "frame": 15121,
+      "time_sec": 252.017,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.54124980979043
+    },
+    {
+      "frame": 15123,
+      "time_sec": 252.05,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.1520451554071
+    },
+    {
+      "frame": 15127,
+      "time_sec": 252.117,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.96243782751176
+    },
+    {
+      "frame": 15128,
+      "time_sec": 252.133,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.29404425726017
+    },
+    {
+      "frame": 15129,
+      "time_sec": 252.15,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.32441600828514
+    },
+    {
+      "frame": 15131,
+      "time_sec": 252.183,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.03297431137796
+    },
+    {
+      "frame": 15133,
+      "time_sec": 252.217,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.5430719589976
+    },
+    {
+      "frame": 15139,
+      "time_sec": 252.317,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 135.96100801332705
+    },
+    {
+      "frame": 15141,
+      "time_sec": 252.35,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.5210762206381
+    },
+    {
+      "frame": 15142,
+      "time_sec": 252.367,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 134.94994368283375
+    },
+    {
+      "frame": 15145,
+      "time_sec": 252.417,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.1346399708759
+    },
+    {
+      "frame": 15146,
+      "time_sec": 252.433,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.06408490119648
+    },
+    {
+      "frame": 15147,
+      "time_sec": 252.45,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.16028091921672
+    },
+    {
+      "frame": 15149,
+      "time_sec": 252.483,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.37973456492722
+    },
+    {
+      "frame": 15151,
+      "time_sec": 252.517,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.39059278410664
+    },
+    {
+      "frame": 15152,
+      "time_sec": 252.533,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.4916327105805
+    },
+    {
+      "frame": 15153,
+      "time_sec": 252.55,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.12045988755696
+    },
+    {
+      "frame": 15156,
+      "time_sec": 252.6,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.75415094248507
+    },
+    {
+      "frame": 15157,
+      "time_sec": 252.617,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.80470898328028
+    },
+    {
+      "frame": 15162,
+      "time_sec": 252.7,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 135.95486346578411
+    },
+    {
+      "frame": 15163,
+      "time_sec": 252.717,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.9930939423028
+    },
+    {
+      "frame": 15166,
+      "time_sec": 252.767,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.1065850721412
+    },
+    {
+      "frame": 15169,
+      "time_sec": 252.817,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.87095200961826
+    },
+    {
+      "frame": 15171,
+      "time_sec": 252.85,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 135.82865713832263
+    },
+    {
+      "frame": 15175,
+      "time_sec": 252.917,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.14941534946084
+    },
+    {
+      "frame": 15181,
+      "time_sec": 253.017,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 135.97421115785156
+    },
+    {
+      "frame": 15182,
+      "time_sec": 253.033,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.07669602103076
+    },
+    {
+      "frame": 15183,
+      "time_sec": 253.05,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.1044029412715
+    },
+    {
+      "frame": 15187,
+      "time_sec": 253.117,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 135.7979443879767
+    },
+    {
+      "frame": 15190,
+      "time_sec": 253.167,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 137.1266458424474
+    },
+    {
+      "frame": 15233,
+      "time_sec": 253.883,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 137.3945868657132
+    },
+    {
+      "frame": 15235,
+      "time_sec": 253.917,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.2665109261993
+    },
+    {
+      "frame": 15286,
+      "time_sec": 254.767,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 137.04439061851454
+    },
+    {
+      "frame": 15287,
+      "time_sec": 254.783,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 136.3947799587653
+    },
+    {
+      "frame": 15323,
+      "time_sec": 255.383,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 127.40967349459771
+    },
+    {
+      "frame": 15325,
+      "time_sec": 255.417,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.77034749512501
+    },
+    {
+      "frame": 15326,
+      "time_sec": 255.433,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.551176098175887
+    },
+    {
+      "frame": 15329,
+      "time_sec": 255.483,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.402923060151984
+    },
+    {
+      "frame": 15330,
+      "time_sec": 255.5,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 24.10507208037355
+    },
+    {
+      "frame": 15331,
+      "time_sec": 255.517,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 24.928234995683113
+    },
+    {
+      "frame": 15383,
+      "time_sec": 256.383,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 24.361362851860388
+    },
+    {
+      "frame": 15385,
+      "time_sec": 256.417,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.882012573466252
+    },
+    {
+      "frame": 15407,
+      "time_sec": 256.783,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 24.623639048686503
+    },
+    {
+      "frame": 15409,
+      "time_sec": 256.817,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 24.301738620929953
+    },
+    {
+      "frame": 15732,
+      "time_sec": 262.2,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.954427198567416
+    },
+    {
+      "frame": 15733,
+      "time_sec": 262.217,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.410092767728106
+    },
+    {
+      "frame": 15750,
+      "time_sec": 262.5,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.40453660949262
+    },
+    {
+      "frame": 15751,
+      "time_sec": 262.517,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.163830338280363
+    },
+    {
+      "frame": 15757,
+      "time_sec": 262.617,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 29.215701258056338
+    },
+    {
+      "frame": 15759,
+      "time_sec": 262.65,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 29.53440197464646
+    },
+    {
+      "frame": 15761,
+      "time_sec": 262.683,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 29.562883824146777
+    },
+    {
+      "frame": 15763,
+      "time_sec": 262.717,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 140.17979383634437
+    },
+    {
+      "frame": 16145,
+      "time_sec": 269.083,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 24.877389332484185
+    },
+    {
+      "frame": 16148,
+      "time_sec": 269.133,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 24.69886029759271
+    },
+    {
+      "frame": 16152,
+      "time_sec": 269.2,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 24.781444671366458
+    },
+    {
+      "frame": 16153,
+      "time_sec": 269.217,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 24.570457871191447
+    },
+    {
+      "frame": 16154,
+      "time_sec": 269.233,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.23607734969906
+    },
+    {
+      "frame": 16224,
+      "time_sec": 270.4,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 23.36400008560184
+    },
+    {
+      "frame": 16226,
+      "time_sec": 270.433,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.273836796326492
+    },
+    {
+      "frame": 16232,
+      "time_sec": 270.533,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 24.927721516416174
+    },
+    {
+      "frame": 16251,
+      "time_sec": 270.85,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.86568443200351
+    },
+    {
+      "frame": 16253,
+      "time_sec": 270.883,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.866501446969252
+    },
+    {
+      "frame": 16263,
+      "time_sec": 271.05,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.37394332775261
+    },
+    {
+      "frame": 16267,
+      "time_sec": 271.117,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 24.782195221569964
+    },
+    {
+      "frame": 16268,
+      "time_sec": 271.133,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 24.633935942110465
+    },
+    {
+      "frame": 16269,
+      "time_sec": 271.15,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.211568773085066
+    },
+    {
+      "frame": 16270,
+      "time_sec": 271.167,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 24.651235263166797
+    },
+    {
+      "frame": 16271,
+      "time_sec": 271.183,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.052860116162336
+    },
+    {
+      "frame": 16290,
+      "time_sec": 271.5,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.464793594509665
+    },
+    {
+      "frame": 16293,
+      "time_sec": 271.55,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.838599069251003
+    },
+    {
+      "frame": 16301,
+      "time_sec": 271.683,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.24529862661114
+    },
+    {
+      "frame": 16302,
+      "time_sec": 271.7,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 23.23654449353425
+    },
+    {
+      "frame": 16319,
+      "time_sec": 271.983,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.818117010707493
+    },
+    {
+      "frame": 16320,
+      "time_sec": 272.0,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.869417559746275
+    },
+    {
+      "frame": 16332,
+      "time_sec": 272.2,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.33358501989433
+    },
+    {
+      "frame": 16334,
+      "time_sec": 272.233,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.792595836790003
+    },
+    {
+      "frame": 16344,
+      "time_sec": 272.4,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.202023821767312
+    },
+    {
+      "frame": 16346,
+      "time_sec": 272.433,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.243131244407273
+    },
+    {
+      "frame": 16356,
+      "time_sec": 272.6,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.914679237837422
+    },
+    {
+      "frame": 16359,
+      "time_sec": 272.65,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.095917305203052
+    },
+    {
+      "frame": 16364,
+      "time_sec": 272.733,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.63899397499831
+    },
+    {
+      "frame": 16365,
+      "time_sec": 272.75,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.525312439253174
+    },
+    {
+      "frame": 16369,
+      "time_sec": 272.817,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.821527840156957
+    },
+    {
+      "frame": 16370,
+      "time_sec": 272.833,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.896017068267465
+    },
+    {
+      "frame": 16374,
+      "time_sec": 272.9,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.643451405768324
+    },
+    {
+      "frame": 16376,
+      "time_sec": 272.933,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.99932591751146
+    },
+    {
+      "frame": 16379,
+      "time_sec": 272.983,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.324771603947347
+    },
+    {
+      "frame": 16380,
+      "time_sec": 273.0,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.022398117117525
+    },
+    {
+      "frame": 16390,
+      "time_sec": 273.167,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.781873477309556
+    },
+    {
+      "frame": 16392,
+      "time_sec": 273.2,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 23.44389899312831
+    },
+    {
+      "frame": 16402,
+      "time_sec": 273.367,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.031783145031305
+    },
+    {
+      "frame": 16404,
+      "time_sec": 273.4,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.480577788258387
+    },
+    {
+      "frame": 16419,
+      "time_sec": 273.65,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.246695030041337
+    },
+    {
+      "frame": 16420,
+      "time_sec": 273.667,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.099025812748238
+    },
+    {
+      "frame": 16427,
+      "time_sec": 273.783,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.367765710777363
+    },
+    {
+      "frame": 16428,
+      "time_sec": 273.8,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.942319159296716
+    },
+    {
+      "frame": 16473,
+      "time_sec": 274.55,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.951404586264747
+    },
+    {
+      "frame": 16476,
+      "time_sec": 274.6,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.739119282429627
+    },
+    {
+      "frame": 16478,
+      "time_sec": 274.633,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.90715152231136
+    },
+    {
+      "frame": 16480,
+      "time_sec": 274.667,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.11606785103767
+    },
+    {
+      "frame": 16484,
+      "time_sec": 274.733,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.0584330662365
+    },
+    {
+      "frame": 16486,
+      "time_sec": 274.767,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.786696182334026
+    },
+    {
+      "frame": 16487,
+      "time_sec": 274.783,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.595806060354768
+    },
+    {
+      "frame": 16494,
+      "time_sec": 274.9,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 23.39618131234237
+    },
+    {
+      "frame": 16496,
+      "time_sec": 274.933,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 24.51809535832667
+    },
+    {
+      "frame": 16500,
+      "time_sec": 275.0,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 24.86200514841872
+    },
+    {
+      "frame": 16512,
+      "time_sec": 275.2,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.252659265907038
+    },
+    {
+      "frame": 16513,
+      "time_sec": 275.217,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.514109821822167
+    },
+    {
+      "frame": 16514,
+      "time_sec": 275.233,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 24.67295077610306
+    },
+    {
+      "frame": 16539,
+      "time_sec": 275.65,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 24.715284744465293
+    },
+    {
+      "frame": 16797,
+      "time_sec": 279.95,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.06249097995402
+    },
+    {
+      "frame": 16800,
+      "time_sec": 280.0,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 127.26907715545039
+    },
+    {
+      "frame": 16804,
+      "time_sec": 280.067,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 130.80127101828936
+    },
+    {
+      "frame": 16816,
+      "time_sec": 280.267,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.932168497913484
+    },
+    {
+      "frame": 16870,
+      "time_sec": 281.167,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 29.63442592661452
+    },
+    {
+      "frame": 16871,
+      "time_sec": 281.183,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 28.18381095593709
+    },
+    {
+      "frame": 16898,
+      "time_sec": 281.633,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 138.5976832418204
+    },
+    {
+      "frame": 16899,
+      "time_sec": 281.65,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 138.68116707037044
+    },
+    {
+      "frame": 17011,
+      "time_sec": 283.517,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.208569619886863
+    },
+    {
+      "frame": 17012,
+      "time_sec": 283.533,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 28.792919268459112
+    },
+    {
+      "frame": 17174,
+      "time_sec": 286.233,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.808896195446234
+    },
+    {
+      "frame": 17176,
+      "time_sec": 286.267,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.807073693337124
+    },
+    {
+      "frame": 17179,
+      "time_sec": 286.317,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.93463569458469
+    },
+    {
+      "frame": 17180,
+      "time_sec": 286.333,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.98971527354615
+    },
+    {
+      "frame": 17184,
+      "time_sec": 286.4,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.655958058190258
+    },
+    {
+      "frame": 17186,
+      "time_sec": 286.433,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.78141105127689
+    },
+    {
+      "frame": 17189,
+      "time_sec": 286.483,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.604318502727097
+    },
+    {
+      "frame": 17190,
+      "time_sec": 286.5,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 28.303089937319555
+    },
+    {
+      "frame": 17193,
+      "time_sec": 286.55,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.357706409712048
+    },
+    {
+      "frame": 17194,
+      "time_sec": 286.567,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.203170771070084
+    },
+    {
+      "frame": 17195,
+      "time_sec": 286.583,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.183689962917153
+    },
+    {
+      "frame": 17196,
+      "time_sec": 286.6,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.55265685918512
+    },
+    {
+      "frame": 17198,
+      "time_sec": 286.633,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.67589548637491
+    },
+    {
+      "frame": 17212,
+      "time_sec": 286.867,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.586549258651385
+    },
+    {
+      "frame": 17214,
+      "time_sec": 286.9,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.633959180689306
+    },
+    {
+      "frame": 17219,
+      "time_sec": 286.983,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.582699287778247
+    },
+    {
+      "frame": 17220,
+      "time_sec": 287.0,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.50449087424649
+    },
+    {
+      "frame": 17231,
+      "time_sec": 287.183,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.8750139013418
+    },
+    {
+      "frame": 17234,
+      "time_sec": 287.233,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.940696125902104
+    },
+    {
+      "frame": 17240,
+      "time_sec": 287.333,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 24.778896262747416
+    },
+    {
+      "frame": 17242,
+      "time_sec": 287.367,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.91305933311109
+    },
+    {
+      "frame": 17250,
+      "time_sec": 287.5,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.97354230750975
+    },
+    {
+      "frame": 17252,
+      "time_sec": 287.533,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.514171682328772
+    },
+    {
+      "frame": 17254,
+      "time_sec": 287.567,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.363194040176566
+    },
+    {
+      "frame": 17260,
+      "time_sec": 287.667,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.024014466108383
+    },
+    {
+      "frame": 17261,
+      "time_sec": 287.683,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.168240649699797
+    },
+    {
+      "frame": 17262,
+      "time_sec": 287.7,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.23834429623068
+    },
+    {
+      "frame": 17263,
+      "time_sec": 287.717,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.219472809001974
+    },
+    {
+      "frame": 17272,
+      "time_sec": 287.867,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 24.443536978105314
+    },
+    {
+      "frame": 17274,
+      "time_sec": 287.9,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.01784964212075
+    },
+    {
+      "frame": 17279,
+      "time_sec": 287.983,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.604628487834095
+    },
+    {
+      "frame": 17280,
+      "time_sec": 288.0,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.000449995950113
+    },
+    {
+      "frame": 17296,
+      "time_sec": 288.267,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.36973454549738
+    },
+    {
+      "frame": 17298,
+      "time_sec": 288.3,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.780069821472544
+    },
+    {
+      "frame": 17303,
+      "time_sec": 288.383,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.093076734430113
+    },
+    {
+      "frame": 17306,
+      "time_sec": 288.433,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.309247423672048
+    },
+    {
+      "frame": 17314,
+      "time_sec": 288.567,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.240826056213024
+    },
+    {
+      "frame": 17316,
+      "time_sec": 288.6,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 24.493921694983833
+    },
+    {
+      "frame": 17319,
+      "time_sec": 288.65,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.010457234189772
+    },
+    {
+      "frame": 17322,
+      "time_sec": 288.7,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.137879783307017
+    },
+    {
+      "frame": 17324,
+      "time_sec": 288.733,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.05342291983262
+    },
+    {
+      "frame": 17325,
+      "time_sec": 288.75,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.356470898125668
+    },
+    {
+      "frame": 17326,
+      "time_sec": 288.767,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.112354935152688
+    },
+    {
+      "frame": 17327,
+      "time_sec": 288.783,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.482990405366486
+    },
+    {
+      "frame": 17328,
+      "time_sec": 288.8,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 24.9776900453184
+    },
+    {
+      "frame": 17330,
+      "time_sec": 288.833,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.42226832339001
+    },
+    {
+      "frame": 17333,
+      "time_sec": 288.883,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.174153160678266
+    },
+    {
+      "frame": 17336,
+      "time_sec": 288.933,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.34476915243567
+    },
+    {
+      "frame": 17347,
+      "time_sec": 289.117,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.897406938216125
+    },
+    {
+      "frame": 17348,
+      "time_sec": 289.133,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.967243092314778
+    },
+    {
+      "frame": 17349,
+      "time_sec": 289.15,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.965062581051146
+    },
+    {
+      "frame": 17350,
+      "time_sec": 289.167,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.405794818562168
+    },
+    {
+      "frame": 17366,
+      "time_sec": 289.433,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.575941820390554
+    },
+    {
+      "frame": 17368,
+      "time_sec": 289.467,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.280230212081392
+    },
+    {
+      "frame": 17370,
+      "time_sec": 289.5,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.060961225557197
+    },
+    {
+      "frame": 17374,
+      "time_sec": 289.567,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.988964411403565
+    },
+    {
+      "frame": 17376,
+      "time_sec": 289.6,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.871594667976105
+    },
+    {
+      "frame": 17377,
+      "time_sec": 289.617,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.872575239451823
+    },
+    {
+      "frame": 17378,
+      "time_sec": 289.633,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 26.868704844111846
+    },
+    {
+      "frame": 17387,
+      "time_sec": 289.783,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.781430133583243
+    },
+    {
+      "frame": 17388,
+      "time_sec": 289.8,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.122968126663423
+    },
+    {
+      "frame": 17398,
+      "time_sec": 289.967,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 73.92245261082725
+    },
+    {
+      "frame": 17399,
+      "time_sec": 289.983,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 73.48972717325871
+    },
+    {
+      "frame": 17403,
+      "time_sec": 290.05,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.733266407512286
+    },
+    {
+      "frame": 17431,
+      "time_sec": 290.517,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 22.59540882568845
+    },
+    {
+      "frame": 17433,
+      "time_sec": 290.55,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 22.405894313773775
+    },
+    {
+      "frame": 17439,
+      "time_sec": 290.65,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 22.912461674817916
+    },
+    {
+      "frame": 17440,
+      "time_sec": 290.667,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 22.572660454629585
+    },
+    {
+      "frame": 17443,
+      "time_sec": 290.717,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 22.55183584544729
+    },
+    {
+      "frame": 17446,
+      "time_sec": 290.767,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 25.39037022179866
+    },
+    {
+      "frame": 17571,
+      "time_sec": 292.85,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 25.102975919201295
+    },
+    {
+      "frame": 17573,
+      "time_sec": 292.883,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 23.2535631678244
+    },
+    {
+      "frame": 17607,
+      "time_sec": 293.45,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.85817115318234
+    },
+    {
+      "frame": 17611,
+      "time_sec": 293.517,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 28.46633450235554
+    },
+    {
+      "frame": 17613,
+      "time_sec": 293.55,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.493643150709932
+    },
+    {
+      "frame": 17614,
+      "time_sec": 293.567,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 28.041535264674817
+    },
+    {
+      "frame": 17615,
+      "time_sec": 293.583,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.00535841584613
+    },
+    {
+      "frame": 17629,
+      "time_sec": 293.817,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 133.13540062658012
+    },
+    {
+      "frame": 17631,
+      "time_sec": 293.85,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 132.25969151634973
+    },
+    {
+      "frame": 17634,
+      "time_sec": 293.9,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 133.9391458834944
+    },
+    {
+      "frame": 17635,
+      "time_sec": 293.917,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 133.13470847228385
+    },
+    {
+      "frame": 17636,
+      "time_sec": 293.933,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 27.66440673500876
+    },
+    {
+      "frame": 17637,
+      "time_sec": 293.95,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.79765441837229
+    },
+    {
+      "frame": 17642,
+      "time_sec": 294.033,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 135.05316360604073
+    },
+    {
+      "frame": 17644,
+      "time_sec": 294.067,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 136.28628287542364
+    },
+    {
+      "frame": 17645,
+      "time_sec": 294.083,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 28.717675741605476
+    },
+    {
+      "frame": 17667,
+      "time_sec": 294.45,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 27.325080054777477
+    },
+    {
+      "frame": 17671,
+      "time_sec": 294.517,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 26.244774718027106
+    },
+    {
+      "frame": 17717,
+      "time_sec": 295.283,
+      "before": "body_supported",
+      "after": "head_fallback",
+      "displacement_px": 28.391865032082613
+    },
+    {
+      "frame": 17719,
+      "time_sec": 295.317,
+      "before": "head_fallback",
+      "after": "body_supported",
+      "displacement_px": 137.7951007837362
+    }
+  ]
+}
