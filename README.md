@@ -1,34 +1,49 @@
-# Mouse Tracker / Mouse Pose Suite
+# Mouse Pose Suite
 
-A local Python desktop application for mouse pose tracking, batch video prediction, arena calibration, analysis zones, and annotation editing. See the [application guide](MouseTrackerV1/README.md) for controls and limitations, and the [model record](docs/model/README.md) for checkpoint identity and evaluation evidence.
+Mouse Pose Suite is a desktop app for studying how a mouse moves through an arena. It estimates body landmarks from video and exports an annotated recording and a CSV of the mouse’s position over time. For open-field experiments, you can calibrate the arena floor to measure distance in centimeters and time spent in the center and periphery.
 
-## Run from source
+## Getting started
 
-Use Python 3.10 to reproduce the environment checked during repository preparation:
+To analyze a recording, you’ll need a video of a single mouse and YOLO pose weights with the nine mouse landmarks Tracker expects. Supply your own compatible model for now. The [model record](docs/model/README.md) describes the project checkpoint and its evaluation.
+
+Clone the repository and open its directory:
+
+```sh
+git clone https://github.com/MatthewA570/mouse-pose-suite.git
+cd mouse-pose-suite
+```
+
+Create a Python 3.10 environment. On macOS or Linux:
 
 ```sh
 python3.10 -m venv .venv
 source .venv/bin/activate
+```
+
+On Windows with PowerShell:
+
+```powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+Install the dependencies and launch the app:
+
+```sh
 python -m pip install -r MouseTrackerV1/mouse_pose_suite/requirements.txt
 python MouseTrackerV1/run_tracker.py
 ```
 
-On Windows, activate with `.venv\Scripts\activate`. Installation and GUI behavior still need checking on each release platform. [Tested package versions](docs/tested-environment.txt) record the existing development environment; the dependency list is currently unpinned.
+## Analyze your first video
 
-Download `best.pt` from the project's release assets once published and place it in `MouseTrackerV1/`. Select it with **Load Model** in Tracker or the Batch Predict model picker. A verified local copy is already present in this prepared workspace but is ignored by Git. Use 1280 model input for OFT/EPM.
+1. In **Tracker**, choose **Load Model** and select your pose weights. Choose **Open Video** and select a recording.
+2. Click **Start Analysis**, then press play. Check that the landmarks follow the mouse as it moves and turns.
+3. Select a time interval, choose the annotated video and CSV outputs, and click **Start Export**. Choose a new output folder for the results.
 
-## Development checks
+## Other workflows
 
-Install `pytest`, then run from this directory:
+- **Analyze a folder of videos.** Use **Batch Predict** to process recordings with the same model. For open-field measurements, enable Arena Analysis, confirm the four floor corners, and enter the arena dimensions.
+- **Revisit zone assignments.** Open a matching video and tracking CSV in **Edit Analysis Zones** to redraw boundaries and update which zone the mouse occupied in each frame.
+- **Prepare training data.** Use **Label Editor** to correct body landmarks, then **Quality Check** to review outliers and export labeled frames in YOLO pose format.
 
-```sh
-QT_QPA_PLATFORM=offscreen PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=MouseTrackerV1 python -m pytest MouseTrackerV1/tests -q
-```
-
-The environment variables above use POSIX shell syntax. The tests create their own small fixtures; research datasets and cloud exports are not needed. Disabling automatic plugin loading avoids unrelated pytest plugins installed in the development environment.
-
-## Repository and release scope
-
-This folder contains the current source and tests with fresh Git history. Videos, datasets, local arena calibrations, cloud exports, previous Git history, and research runs remain outside it. The `evaluate_*`, `compare_video_models.py`, fine-tuning scripts, and `MARS` YAML files are research utilities; supply their datasets and model paths explicitly. The example MARS configuration has seven keypoints and must be reviewed before training a model for the nine-point Tracker.
-
-Before publishing, choose a project license, verify dependency/model distribution terms, test installation on the intended platforms, and upload the matching `best.pt` release asset. This preparation does not create an installer, publish a GitHub repository, or validate scientific behavioral measurements.
+The [application guide](MouseTrackerV1/README.md) covers calibration, file formats, keyboard controls, and troubleshooting. The [development environment](docs/tested-environment.txt) lists the package versions used with the project.
