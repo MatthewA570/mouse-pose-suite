@@ -28,6 +28,7 @@ from ..tracker.legacy import (
     save_zone_reference_image,
 )
 from ..batch_predict.workers import VIDEO_EXTS
+from .occupancy import measure_occupancy, save_occupancy
 
 
 ZONE_COL = "zone"
@@ -429,6 +430,10 @@ class CsvOverlayStore:
         with self.csv_path.open("r", newline="", encoding="utf-8-sig") as fh:
             reader = csv.DictReader(fh)
             fields = set(reader.fieldnames or [])
+            arena_fields = {"arena_x_cm", "arena_y_cm", "arena_calibration"}
+            has_arena = bool(fields & arena_fields)
+            self.complete_arena_fields = arena_fields <= fields
+            self.calibration_json = ""
             self.has_keypoints = all(
                 f"kp{i}_x" in fields and f"kp{i}_y" in fields and f"kp{i}_conf" in fields
                 for i in range(9)
@@ -450,6 +455,9 @@ class CsvOverlayStore:
                     except Exception:
                         return float(default)
 
+                arena_xy = (f("arena_x_cm"), f("arena_y_cm")) if has_arena else None
+                if has_arena and not self.calibration_json:
+                    self.calibration_json = row.get("arena_calibration") or ""
                 kp = None
                 if self.has_keypoints:
                     kp = []
@@ -457,12 +465,13 @@ class CsvOverlayStore:
                         kp.append((f(f"kp{j}_x"), f(f"kp{j}_y"), f(f"kp{j}_conf")))
                 rows.append((
                     idx, detected, f("center_x"), f("center_y"), f("heading_deg"),
-                    f("speed_px_s", 0.0), f("box_conf", 0.0), str(row.get("zone", "") or ""), kp,
+                    f("speed_px_s", 0.0), f("box_conf", 0.0), str(row.get("zone", "") or ""), kp, arena_xy,
                 ))
 
         n = max(self.frame_count, max_idx + 1, 1)
         self.detected = np.zeros((n,), dtype=np.bool_)
         self.center = np.full((n, 2), np.nan, dtype=np.float32)
+        self.arena_center = np.full((n, 2), np.nan) if has_arena else None
         self.heading = np.full((n,), np.nan, dtype=np.float32)
         self.speed = np.full((n,), np.nan, dtype=np.float32)
         self.box_conf = np.full((n,), np.nan, dtype=np.float32)
@@ -470,11 +479,13 @@ class CsvOverlayStore:
         self.kxy = np.full((n, 9, 2), np.nan, dtype=np.float32) if self.has_keypoints else None
         self.kcf = np.full((n, 9), np.nan, dtype=np.float32) if self.has_keypoints else None
 
-        for idx, detected, cx, cy, heading, speed, conf, zone, kp in rows:
+        for idx, detected, cx, cy, heading, speed, conf, zone, kp, arena_xy in rows:
             if idx >= n:
                 continue
             self.detected[idx] = bool(detected)
             self.center[idx] = (cx, cy)
+            if self.arena_center is not None:
+                self.arena_center[idx] = arena_xy
             self.heading[idx] = heading
             self.speed[idx] = speed
             self.box_conf[idx] = conf
@@ -499,6 +510,19 @@ class CsvOverlayStore:
             if self.detected[i] and np.isfinite(x) and np.isfinite(y):
                 pts.append((float(x), float(y)))
         return pts
+
+    def occupancy(self, width, height, fps):
+        if self.arena_center is None:
+            return measure_occupancy(self.center, self.detected, width, height, fps, "px")
+        from ...common.arena import Calibration
+        if not self.complete_arena_fields:
+            raise ValueError("Incomplete arena calibration columns in the tracking CSV.")
+        try:
+            calibration = Calibration(json.loads(self.calibration_json))
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Missing or invalid arena calibration in the tracking CSV.") from exc
+        return measure_occupancy(self.arena_center, self.detected, calibration.width,
+                                 calibration.height, fps, "cm")
 
     def trajectory_figure(self, width: int, height: int):
         from matplotlib.figure import Figure
@@ -731,6 +755,9 @@ class ZoneCsvView(QWidget):
         export_trace = QPushButton("Export trajectory PNG…")
         export_trace.clicked.connect(self._export_trajectory)
         rv.addWidget(export_trace)
+        export_heatmap = QPushButton("Export occupancy heat map…")
+        export_heatmap.clicked.connect(self._export_occupancy)
+        rv.addWidget(export_heatmap)
         rv.addWidget(save_layout)
         rv.addWidget(apply)
         rv.addStretch(1)
@@ -1451,6 +1478,34 @@ class ZoneCsvView(QWidget):
         self._delete_zone_ids(ids)
 
     # ---------- save/apply ----------
+    def _export_occupancy(self):
+        job = self.current_job()
+        title = "Export occupancy heat map"
+        if job is None or self.overlay is None or self.cap is None:
+            QMessageBox.warning(self, title, "Open a matching video and tracking CSV with a valid frame rate.")
+            return
+        try:
+            result = self.overlay.occupancy(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH),
+                                            self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT), self.fps)
+            parent = QFileDialog.getExistingDirectory(self, "Choose output folder", str(job.csv_path.parent))
+            if not parent:
+                return
+            recording = job.csv_path.stem.removesuffix("_CSV")
+            base = f"{recording}_occupancy"
+            destination = Path(parent) / base
+            number = 1
+            while destination.exists() or destination.is_symlink():
+                number += 1
+                destination = Path(parent) / f"{base}_{number}"
+            if number > 1 and QMessageBox.question(
+                self, title, f"{base} already exists. Save to {destination.name}?"
+            ) != QMessageBox.Yes:
+                return
+            save_occupancy(result, recording, destination)
+            QMessageBox.information(self, title, f"Saved heat map and cell values to {destination}")
+        except (ValueError, OSError, RuntimeError) as exc:
+            QMessageBox.warning(self, title, str(exc))
+
     def _export_trajectory(self):
         job = self.current_job()
         if job is None or self.overlay is None or self.cap is None:
