@@ -358,3 +358,22 @@ def test_roi_summary_commit_failure_reports_saved_csv(tmp_path, monkeypatch):
         zones.apply_zones_to_csv(source, [rectangle()], output, fps=30)
     assert read_csv(output)[0]['zone'] == 'A'
     assert not list(tmp_path.glob('*.part'))
+
+
+def test_trajectory_preserves_frame_extent_and_tracking_gaps(tmp_path):
+    source = tmp_path / 'track.csv'
+    write_csv(source, [dict(frame_idx=i, center_x=x, center_y=4, detected=d)
+                       for i, x, d in [(0, 2, 1), (1, 3, 1), (3, 5, 0),
+                                       (4, 'nan', 1), (5, 90, 1), (6, 8, 1)]])
+    store = zones.CsvOverlayStore(source)
+    figure = store.trajectory_figure(20, 10)
+    ax = figure.axes[0]
+    trace, start, end = ax.lines
+    np.testing.assert_equal(trace.get_xdata(), [2, 3, np.nan, np.nan, np.nan, np.nan, 8])
+    assert (start.get_xdata()[0], end.get_xdata()[0]) == (2, 8)
+    assert ax.get_xlim() == (0, 20) and ax.get_ylim() == (10, 0)
+    figure.savefig(tmp_path / 'trace.png')
+    assert cv2.imread(str(tmp_path / 'trace.png')) is not None
+    store.detected[:] = False
+    with pytest.raises(ValueError, match='No detected'):
+        store.trajectory_figure(20, 10)

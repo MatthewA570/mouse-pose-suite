@@ -500,6 +500,29 @@ class CsvOverlayStore:
                 pts.append((float(x), float(y)))
         return pts
 
+    def trajectory_figure(self, width: int, height: int):
+        from matplotlib.figure import Figure
+
+        x, y = self.center.T
+        valid = self.detected & (x >= 0) & (x < width) & (y >= 0) & (y < height)
+        indices = np.flatnonzero(valid)
+        if not len(indices):
+            raise ValueError("No detected mouse centers fall inside the video frame.")
+
+        # NaNs split the line at missing frames, including gaps in the CSV indices.
+        fig = Figure(figsize=(7, 6), constrained_layout=True)
+        ax = fig.subplots()
+        ax.plot(np.where(valid, x, np.nan), np.where(valid, y, np.nan),
+                color="#376091", linewidth=0.85, marker=".", markersize=1.5)
+        first, last = indices[0], indices[-1]
+        ax.plot(x[first], y[first], "o", markersize=9, fillstyle="none",
+                color="#087e52", label="Start")
+        ax.plot(x[last], y[last], "x", color="#a43926", label="End")
+        ax.set(xlim=(0, width), ylim=(height, 0), aspect="equal",
+               xlabel="X (pixels)", ylabel="Y (pixels)", title=self.csv_path.stem)
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2)
+        return fig
+
     def pose(self, idx: int):
         if not self.has_keypoints or not self.available(idx):
             return None, None
@@ -705,6 +728,9 @@ class ZoneCsvView(QWidget):
         save_config.clicked.connect(self._save_configuration_as)
         rv.addWidget(save_config)
         rv.addWidget(QLabel("Save revised zones and an ROI time summary; tracking is reused."))
+        export_trace = QPushButton("Export trajectory PNG…")
+        export_trace.clicked.connect(self._export_trajectory)
+        rv.addWidget(export_trace)
         rv.addWidget(save_layout)
         rv.addWidget(apply)
         rv.addStretch(1)
@@ -1425,6 +1451,33 @@ class ZoneCsvView(QWidget):
         self._delete_zone_ids(ids)
 
     # ---------- save/apply ----------
+    def _export_trajectory(self):
+        job = self.current_job()
+        if job is None or self.overlay is None or self.cap is None:
+            QMessageBox.warning(self, "Trajectory", "Open a matching video and tracking CSV first.")
+            return
+        target = job.csv_path.with_name(f"{job.csv_path.stem}_trajectory.png")
+        filename, _ = QFileDialog.getSaveFileName(self, "Export trajectory", str(target), "PNG (*.png)")
+        if not filename:
+            return
+        path = Path(filename)
+        if path.suffix.lower() != ".png":
+            QMessageBox.warning(self, "Trajectory", "Choose a filename ending in .png.")
+            return
+        try:
+            figure = self.overlay.trajectory_figure(int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+                                                    int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+                tmp_path = Path(tmp.name)
+            try:
+                figure.savefig(tmp_path, format="png", dpi=150)
+                os.replace(tmp_path, path)
+            finally:
+                tmp_path.unlink(missing_ok=True)
+            self.ctx.log_line(f"Saved trajectory to {path}", "info")
+        except (ValueError, OSError, RuntimeError) as exc:
+            QMessageBox.critical(self, "Export trajectory", str(exc))
+
     def _remove_legacy_zone_sidecars(self, job):
         """Delete sidecars produced by older versions that V18 no longer uses."""
         for path in (
