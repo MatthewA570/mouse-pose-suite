@@ -5,8 +5,8 @@ import cv2
 import numpy as np
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QImage, QPixmap
-from PyQt5.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QDoubleSpinBox, QFileDialog, QMessageBox
-from .arena import Calibration, background, detect, source_signature
+from PyQt5.QtWidgets import QComboBox, QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QDoubleSpinBox, QFileDialog, QMessageBox
+from .arena import LAB_SIDE_CM, Calibration, background, detect, source_signature
 
 
 class BackgroundLoader(QThread):
@@ -73,7 +73,7 @@ class CornerCanvas(QLabel):
 class ArenaDialog(QDialog):
     def __init__(self, parent=None, video='', calibration=None):
         super().__init__(parent)
-        self.setWindowTitle('Arena Setup — walkable floor')
+        self.setWindowTitle('Arena Setup')
         self.calibration = calibration
         self.video = video
         self.size = None
@@ -83,19 +83,45 @@ class ArenaDialog(QDialog):
         for title, callback in [('Choose Video', self.choose_video), ('Detect Arena', self.detect_arena), ('Place Corners', self.clear), ('Load', self.load), ('Save', self.save), ('Confirm', self.confirm)]:
             button = QPushButton(title); button.clicked.connect(callback); row.addWidget(button)
         layout.addLayout(row)
-        layout.addWidget(QLabel('Confirm the FLOOR, excluding walls. Corners: top-left, top-right, bottom-right, bottom-left. Drag to adjust.'))
+        self.preset = QComboBox()
+        self.preset.addItem('Lab arena', 'lab')
+        self.preset.addItem('Custom', 'custom')
+        self.guide = QLabel()
+        self.guide.setWordWrap(True)
+        row = QHBoxLayout()
+        row.addWidget(self.preset)
+        row.addWidget(self.guide, 1)
+        layout.addLayout(row)
         self.canvas = CornerCanvas(); self.canvas.changed = self.refresh; layout.addWidget(self.canvas)
         row = QHBoxLayout(); self.spins = []
         for label in ('Arena width (cm)', 'Arena height (cm)', 'Periphery width (cm)'):
             row.addWidget(QLabel(label)); spin = QDoubleSpinBox(); spin.setRange(0, 10000); spin.setDecimals(2); spin.valueChanged.connect(self.refresh); row.addWidget(spin); self.spins.append(spin)
         layout.addLayout(row)
-        self.status = QLabel('Enter the lab’s dimensions and border width.')
+        self.status = QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        self.preset.currentIndexChanged.connect(self.change_preset)
+        self.change_preset()
         if video:
             self.read_video()
         if calibration and not video:
             self.apply(calibration)
+
+    def change_preset(self):
+        lab = self.preset.currentData() == 'lab'
+        boundary = ('Align all four markers with the outer corners of the black square, even where the plexiglass sits farther in.'
+                    if lab else 'Mark the four corners of the measured floor.')
+        self.guide.setText(boundary + ' Start at top left and go clockwise. Drag to adjust. Periphery extends inward from these edges.')
+        if lab:
+            self.canvas.points = []
+            if not self.video:
+                self.canvas.frame = None
+                self.canvas.clear()
+        for spin in self.spins[:2]:
+            spin.setReadOnly(lab)
+            if lab:
+                spin.setValue(LAB_SIDE_CM)
+        self.refresh()
 
     def read_video(self):
         if self.loader and self.loader.isRunning():
@@ -150,9 +176,9 @@ class ArenaDialog(QDialog):
 
     def current(self):
         if self.canvas.frame is None or len(self.canvas.points) != 4:
-            raise ValueError('Choose a video and detect or place four floor corners.')
+            raise ValueError('Choose a video and detect or place four arena corners.')
         scale = np.asarray(self.size)/np.asarray(self.canvas.frame.shape[1::-1])
-        return Calibration(dict(version=1, image_size=list(self.size), corners=(np.asarray(self.canvas.points)*scale).tolist(), width_cm=self.spins[0].value(), height_cm=self.spins[1].value(), border_cm=self.spins[2].value(), detector=dict(samples=25, overlap_min=.90, displacement_max=.02)))
+        return Calibration(dict(version=1, preset=self.preset.currentData(), image_size=list(self.size), corners=(np.asarray(self.canvas.points)*scale).tolist(), width_cm=self.spins[0].value(), height_cm=self.spins[1].value(), border_cm=self.spins[2].value(), detector=dict(samples=25, overlap_min=.90, displacement_max=.02)))
 
     def refresh(self):
         try:
@@ -167,11 +193,13 @@ class ArenaDialog(QDialog):
     def apply(self, data):
         try:
             cal = Calibration(data)
-            if self.canvas.frame is None:
+            if self.canvas.frame is not None and self.video:
+                cal = cal.scaled(self.size)
+            self.preset.setCurrentIndex(0 if data.get('preset') == 'lab' else 1)
+            if not self.video or self.canvas.frame is None:
                 self.size = tuple(map(int, cal.size))
                 # Preserve aspect ratio for a schematic if no reference is loaded.
                 self.canvas.frame = np.zeros((round(800*cal.size[1]/cal.size[0]),800,3), np.uint8)
-            cal = cal.scaled(self.size)
             self.canvas.points = list(cal.corners*np.asarray(self.canvas.frame.shape[1::-1])/cal.size)
             for spin, value in zip(self.spins, (cal.width,cal.height,cal.border)):
                 spin.setValue(value)

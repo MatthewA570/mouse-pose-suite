@@ -7,6 +7,8 @@ import cv2
 import numpy as np
 
 
+LAB_SIDE_CM = 97.79  # 38.5 inches across the full black square
+
 def ordered(points):
     p = np.asarray(points, dtype=np.float32).reshape(4, 2)
     p = p[np.argsort(np.arctan2(p[:, 1]-p[:, 1].mean(), p[:, 0]-p[:, 0].mean()))]
@@ -59,7 +61,7 @@ def detect(frame):
             candidates.append((area, p))
     candidates.sort(key=lambda x: x[0], reverse=True)
     if not candidates or (len(candidates)>1 and candidates[1][0] > .7*candidates[0][0]):
-        raise ValueError('Arena boundary is ambiguous. Place the four floor corners manually.')
+        raise ValueError('Arena boundary is ambiguous. Place the four arena corners manually.')
     return candidates[0][1]
 
 
@@ -73,19 +75,21 @@ class Calibration:
         if self.size.shape != (2,) or self.corners.shape != (4, 2):
             raise ValueError('Calibration requires image_size [width, height] and four [x, y] corners.')
         self.width, self.height, self.border = [float(self.data[k]) for k in ('width_cm', 'height_cm', 'border_cm')]
+        if self.data.get('preset') == 'lab' and (self.width, self.height) != (LAB_SIDE_CM, LAB_SIDE_CM):
+            raise ValueError(f'Lab arena requires {LAB_SIDE_CM} cm on both sides.')
         if not np.isfinite([*self.size, *self.corners.ravel(), self.width, self.height, self.border]).all():
             raise ValueError('Calibration values must be finite.')
         if min(self.size) <= 0 or self.border <= 0 or min(self.width, self.height) <= 2*self.border:
             raise ValueError('Enter positive dimensions and a border smaller than half either dimension.')
         if not cv2.isContourConvex(self.corners) or abs(cv2.contourArea(self.corners)) < 4:
-            raise ValueError('Corners must form a convex floor boundary in clockwise order.')
+            raise ValueError('Corners must form a convex arena boundary in clockwise order.')
         if np.any(self.corners < 0) or np.any(self.corners >= self.size):
             raise ValueError('Corners must be inside the image.')
         self.matrix = cv2.getPerspectiveTransform(self.corners, np.float32([[0,0],[self.width,0],[self.width,self.height],[0,self.height]]))
         # NumPy's Accelerate inversion can exhaust a Qt worker thread's stack on macOS.
         invertible, self.inverse = cv2.invert(self.matrix)
         if not invertible:
-            raise ValueError('Arena calibration matrix is singular; check the floor corners.')
+            raise ValueError('Arena calibration matrix is singular; check the arena corners.')
 
     def scaled(self, size):
         size = np.asarray(size, float)
@@ -147,7 +151,7 @@ def validate_video(calibration, video):
     area, _ = cv2.intersectConvexConvex(cal.corners, candidate.astype(np.float32))
     union = abs(cv2.contourArea(cal.corners))+abs(cv2.contourArea(candidate.astype(np.float32)))-area
     if area/max(union, 1) < .90 or np.max(np.linalg.norm(candidate-cal.corners, axis=1)) > .02*np.linalg.norm(size):
-        raise ValueError('Needs arena review: floor boundary differs from approved calibration.')
+        raise ValueError('Needs arena review: arena boundary differs from approved calibration.')
     return cal, frame
 
 
