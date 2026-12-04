@@ -358,3 +358,36 @@ assert worker.wait(10000)
                             env=env, timeout=20)
     assert result.returncode == 0, result.stderr
     assert 'Worker calibration completed' in result.stdout
+
+
+def test_lab_preset_and_legacy_review(tmp_path, monkeypatch):
+    from PyQt5.QtWidgets import QApplication, QFileDialog
+    from mouse_pose_suite.common.arena_dialog import ArenaDialog
+    app = QApplication.instance() or QApplication([])
+    dialog = ArenaDialog()
+    assert dialog.preset.currentData() == 'lab'
+    assert all(s.isReadOnly() and s.value() == 97.79 for s in dialog.spins[:2])
+    assert not dialog.spins[2].isReadOnly()
+    dialog.apply(calibration().data)
+    assert dialog.current().data['preset'] == 'custom'
+    assert not dialog.spins[0].isReadOnly()
+    dialog.preset.setCurrentIndex(0)
+    with pytest.raises(ValueError, match='corners'):
+        dialog.current()
+    dialog.loaded(np.zeros((150, 200, 3), np.uint8), (200, 150))
+    corners = [[35,20],[165,30],[185,130],[10,120]]
+    dialog.canvas.points = corners
+    path = tmp_path / 'lab.json'
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *args: (str(path), ''))
+    dialog.save()
+    dialog.apply(calibration().data)
+    dialog.apply(json.loads(path.read_text()))
+    cal = dialog.current()
+    assert cal.data['preset'] == 'lab' and cal.border == 5
+    np.testing.assert_allclose(cal.corners, corners)
+    mapped = np.array([cal.map(p) for p in corners])
+    np.testing.assert_allclose(mapped, [[0,0],[97.79,0],[97.79,97.79],[0,97.79]], atol=1e-5)
+    assert np.linalg.norm(mapped[1] - mapped[0]) == pytest.approx(97.79)
+    with pytest.raises(ValueError, match='Lab arena'):
+        Calibration(dict(cal.data, width_cm=90))
+    dialog.close()

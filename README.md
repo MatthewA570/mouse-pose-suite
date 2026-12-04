@@ -42,7 +42,7 @@ python MouseTrackerV1/run_tracker.py
 
 ## Other workflows
 
-- **Analyze a folder of videos.** Use **Batch Predict** to process recordings with the same model. For open-field measurements, enable Arena Analysis, confirm the four floor corners, and enter the arena dimensions.
+- **Analyze a folder of videos.** Use **Batch Predict** to process recordings with the same model. For open-field measurements, enable Arena Analysis, mark the four outer corners of the full black square, and enter the periphery width. The **Lab arena** preset fixes both sides at 97.79 cm (38.5 inches). Choose **Custom** for other dimensions.
 - **Export a trajectory.** In **Edit Analysis Zones**, open the tracking CSV and matching video (use the exported crop for cropped recordings). Choose **Export trajectory PNG…** for a full-recording path in video pixels. The circle marks the first detection, the cross marks the last, and gaps indicate missing tracking.
 - **Export an occupancy heat map.** With the same video and CSV selected, choose **Export occupancy heat map…** and select a destination. The new recording folder contains a PNG and a CSV with frame counts and seconds for every cell. Calibrated arenas use 5 cm cells. Other recordings use 32-pixel cells over the matching video or crop. Coverage is the fraction of recording frames with a detected position inside the plotted area.
 - **Revisit zone assignments.** Open a matching video and tracking CSV in **Edit Analysis Zones** to redraw boundaries and update which zone the mouse occupied in each frame.
