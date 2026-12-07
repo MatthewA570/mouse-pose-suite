@@ -1938,7 +1938,7 @@ class RoiVideoCanvas(QLabel):
         if self.arena_center_preview is not None:
             painter.setPen(QPen(QColor('#60ed8a'), 2))
             painter.setBrush(QBrush(QColor(0, 0, 0, 0)))
-            painter.drawPolygon(QPolygonF([QPointF(*self.img_to_view(x, y))
+            painter.drawPolygon(QPolygonF([QPointF(*self.img_to_view(x - ox, y - oy))
                                            for x, y in self.arena_center_preview]))
         painter.setFont(QFont('Sans Serif', 10))
         label = QRectF(self.off_x + 8, self.off_y + self.disp_h - 36,
@@ -2128,7 +2128,7 @@ class BatchExportWorker(QThread):
         if cal is not None:
             corners = cal.corners - [x1, y1]
             # MP4 encoding drops the final row/column of an odd-sized crop.
-            size = [cw - cw % 2, ch - ch % 2]
+            size = [cw - cw % 2, ch - ch % 2] if export_raw or export_ann else [cw, ch]
             if np.all(corners >= 0) and np.all(corners < size):
                 zone_calibration = json.dumps(dict(cal.data, corners=corners.tolist(), image_size=size))
         cap.set(cv2.CAP_PROP_POS_FRAMES,start);total=max(1,end-start+1);done=0;self.statusChanged.emit("Starting batch export...")

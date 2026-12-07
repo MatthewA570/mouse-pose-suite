@@ -589,9 +589,9 @@ class ZoneCsvView(QWidget):
         self._tree_sync = False
         self._tree_refresh_pending = False
         self._suspend_tree_refresh = False
-        self._cache: Dict[str, List[AnalysisZone]] = {}
+        self._cache = {}
+        self._loaded_revision = None
         self.calibration = None
-        self._arena_cache = {}
         self.default_alpha = 85
         self._build_ui()
         self.video_mode.setCurrentIndex(1)
@@ -903,10 +903,19 @@ class ZoneCsvView(QWidget):
                 "No same-name Video / CSV pairs were found.",
             )
 
+    @staticmethod
+    def _pair_revision(job):
+        try:
+            files = (job.video_path.stat(), job.csv_path.stat())
+        except OSError:
+            return None
+        return tuple((f.st_dev, f.st_ino, f.st_size, f.st_mtime_ns) for f in files)
+
     def _stash_current(self):
         job = self.current_job()
-        if job is not None:
-            self._cache[str(job.csv_path)] = self.canvas.get_zones()
+        if job is not None and self._loaded_revision is not None:
+            self._cache[job.video_path, job.csv_path] = (
+                self._loaded_revision, self.canvas.get_zones(), self.calibration)
 
     def current_job(self) -> Optional[ZoneJob]:
         return self.jobs[self.job_index] if 0 <= self.job_index < len(self.jobs) else None
@@ -915,15 +924,14 @@ class ZoneCsvView(QWidget):
         self._stash_current(); self._close_video(); self.job_index = int(row)
         job = self.current_job()
         if job is None: return
-        cached = self._cache.get(str(job.csv_path))
-        if cached is not None:
-            zones = cached
+        self._loaded_revision = self._pair_revision(job)
+        cached = self._cache.pop((job.video_path, job.csv_path), None)
+        if cached and cached[0] == self._loaded_revision:
+            _, zones, self.calibration = cached
             zone_source = "session"
         else:
             zones = load_zone_layout_from_csv(job.csv_path)
             zone_source = "CSV" if zones else "none"
-            if zones:
-                self._cache[str(job.csv_path)] = [z.clone() for z in zones]
 
         self.canvas.zones = [z.clone() for z in zones]
         self.selected_ids = set(); self.canvas.set_zone_selection_ids(set(), -1, False)
@@ -934,17 +942,16 @@ class ZoneCsvView(QWidget):
             self.overlay = None
             self.ctx.log_line(f"Could not load CSV overlay {job.csv_path.name}: {exc}", "warning")
         self._show_frame(0)
-        self._load_arena(job)
+        self._load_arena()
         kp = "yes" if self.overlay is not None and self.overlay.has_keypoints else "no / legacy CSV"
         self.job_info.setText(
             f"Video: {job.video_path.name}\nCSV: {job.csv_path.name}\n"
             f"Zones: {len(zones)} ({zone_source})\nPose columns: {kp}"
         )
 
-    def _load_arena(self, job):
+    def _load_arena(self):
         if self.current_frame_bgr is None:
             return
-        self.calibration = self._arena_cache.get((job.video_path, job.csv_path))
         issue = ""
         if self.calibration is None and self.overlay:
             metadata = self.overlay.zone_calibration_json or self.overlay.calibration_json
@@ -965,13 +972,13 @@ class ZoneCsvView(QWidget):
         job = self.current_job()
         if job is None or self.current_frame_bgr is None:
             return
+        self.new_zone.setChecked(False)
         self.timer.stop()
         self.play.setText("▶")
         dialog = ArenaDialog(self, str(job.video_path), self.calibration.data if self.calibration else None,
                              fixed_video=True)
         if dialog.exec_():
             self.calibration = Calibration(dialog.calibration)
-            self._arena_cache[(job.video_path, job.csv_path)] = self.calibration
             self.show_grid.setChecked(True)
             self._update_grid()
 
@@ -981,6 +988,7 @@ class ZoneCsvView(QWidget):
         self.apply_center.setEnabled(cal is not None)
         self.show_grid.setEnabled(cal is not None)
         self.grid_spacing.setEnabled(cal is not None)
+        self.canvas.arena_grid_label = ""
         self.canvas.arena_grid_segments = []
         self.canvas.arena_center_preview = None
         info = "Confirm floor dimensions and corners in Arena Setup."
@@ -1005,6 +1013,7 @@ class ZoneCsvView(QWidget):
     def _apply_center(self):
         if self.calibration is None:
             return
+        self.new_zone.setChecked(False)
         center = decode_zone_layout(self.calibration.layout())[0]
         zones = self.canvas.zones
         zones[:] = [center] + [z for z in zones if z.zone_id != center.zone_id]
@@ -1665,7 +1674,6 @@ class ZoneCsvView(QWidget):
             return
 
         zones = self.canvas.get_zones()
-        self._cache[str(job.csv_path)] = zones
         self._remove_legacy_zone_sidecars(job)
 
         frame = (
@@ -1738,6 +1746,7 @@ class ZoneCsvView(QWidget):
                 self.canvas.get_zones(),
                 fps=self.fps, calibration=self.calibration,
             )
+            self._loaded_revision = self._pair_revision(job)
             try:
                 self.overlay = CsvOverlayStore(job.csv_path, self.frame_count)
                 self._show_frame(self.current_frame)
