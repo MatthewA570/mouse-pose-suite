@@ -71,7 +71,7 @@ class CornerCanvas(QLabel):
 
 
 class ArenaDialog(QDialog):
-    def __init__(self, parent=None, video='', calibration=None):
+    def __init__(self, parent=None, video='', calibration=None, *, fixed_video=False):
         super().__init__(parent)
         self.setWindowTitle('Arena Setup')
         self.calibration = calibration
@@ -81,6 +81,8 @@ class ArenaDialog(QDialog):
         layout = QVBoxLayout(self)
         row = QHBoxLayout()
         for title, callback in [('Choose Video', self.choose_video), ('Detect Arena', self.detect_arena), ('Place Corners', self.clear), ('Load', self.load), ('Save', self.save), ('Confirm', self.confirm)]:
+            if fixed_video and title == "Choose Video":
+                continue
             button = QPushButton(title); button.clicked.connect(callback); row.addWidget(button)
         layout.addLayout(row)
         self.preset = QComboBox()
