@@ -18,6 +18,7 @@ CSV export are retained. This revision preserves the existing tracker and update
 import os
 import sys
 import csv
+import json
 import math
 import traceback
 import queue
@@ -1023,6 +1024,7 @@ class RoiVideoCanvas(QLabel):
         self.ratio_mode = "free"; self.aspect_ratio = None; self.edit_enabled = True
         self.recording_active = False; self.recording_seconds = 0.0
         self.arena_grid_segments = []
+        self.arena_center_preview = None
         self.arena_grid_offset = (0, 0)
         self.arena_grid_label = ''
 
@@ -1933,6 +1935,11 @@ class RoiVideoCanvas(QLabel):
         for a, b in self.arena_grid_segments:
             painter.drawLine(QPointF(*self.img_to_view(a[0] - ox, a[1] - oy)),
                              QPointF(*self.img_to_view(b[0] - ox, b[1] - oy)))
+        if self.arena_center_preview is not None:
+            painter.setPen(QPen(QColor('#60ed8a'), 2))
+            painter.setBrush(QBrush(QColor(0, 0, 0, 0)))
+            painter.drawPolygon(QPolygonF([QPointF(*self.img_to_view(x, y))
+                                           for x, y in self.arena_center_preview]))
         painter.setFont(QFont('Sans Serif', 10))
         label = QRectF(self.off_x + 8, self.off_y + self.disp_h - 36,
                        painter.fontMetrics().horizontalAdvance(self.arena_grid_label) + 16, 28)
@@ -2116,6 +2123,14 @@ class BatchExportWorker(QThread):
         if export_csv:outputs.append(p["csv_output_path"])
         from ..zone_csv.view import encode_zone_layout
         zone_layout = encode_zone_layout(zones)
+        zone_calibration = None
+        cal = p.get("grid_calibration")
+        if cal is not None:
+            corners = cal.corners - [x1, y1]
+            # MP4 encoding drops the final row/column of an odd-sized crop.
+            size = [cw - cw % 2, ch - ch % 2]
+            if np.all(corners >= 0) and np.all(corners < size):
+                zone_calibration = json.dumps(dict(cal.data, corners=corners.tolist(), image_size=size))
         cap.set(cv2.CAP_PROP_POS_FRAMES,start);total=max(1,end-start+1);done=0;self.statusChanged.emit("Starting batch export...")
         try:
             while done<total:
@@ -2132,6 +2147,8 @@ class BatchExportWorker(QThread):
                         if zones:row.append(classify_point_zone((r.center_x,r.center_y),zones) if r.detected else DEFAULT_ZONE_MISSING)
                         if standing.get("enabled",False):row += [r.nose_neck_dist_px,r.neck_pelvis_dist_px,r.pelvis_tail_dist_px,r.max_bend_angle_deg,r.standing_score,r.standing_probability_percent,r.standing,r.posture]
                         row.extend([done, zone_layout if done == 0 else ""])
+                        if zone_calibration:
+                            row.append(zone_calibration if done == 0 else "")
                         rows.append(row)
                 raw=crop
                 if raw_writer is not None:raw_writer.write(raw)
@@ -2157,6 +2174,8 @@ class BatchExportWorker(QThread):
                 if zones:header.append("zone")
                 if standing.get("enabled",False):header += ["nose_neck_dist_px","neck_pelvis_dist_px","pelvis_tail_dist_px","max_bend_angle_deg","standing_score","standing_probability_percent","standing","posture"]
                 header.extend(["clip_frame_idx", "zone_layout"])
+                if zone_calibration:
+                    header.append("zone_calibration")
                 w.writerow(header);w.writerows(rows)
         self.progressChanged.emit(100);self.doneSignal.emit("\n".join(["Export completed:"]+outputs))
 
@@ -3951,6 +3970,7 @@ class MainWindow(QWidget):
         out=QFileDialog.getExistingDirectory(self,"Select Output Folder",os.path.dirname(self.video_path) or "")
         if not out:return
         base=os.path.splitext(os.path.basename(self.video_path))[0];self._save_zone_reference_for_output(out,base);params={"video_path":self.video_path,"model_path":self.model_path,"imgsz":int(self.imgsz_combo.currentData()),"start_frame":self.timeline.left_value,"end_frame":self.timeline.right_value,"confirmed_roi":self.confirmed_roi,"det_conf":self.det_conf_value,"kpt_conf":self.kpt_conf_value,"smoothing":self.chk_smoothing.isChecked(),"show_points":self.chk_points.isChecked(),"show_skeleton":self.chk_skeleton.isChecked(),"show_labels":self.chk_labels.isChecked(),"show_traj":self.chk_traj.isChecked(),"show_heading":self.chk_heading.isChecked(),"export_raw":self.chk_export_raw.isChecked(),"export_annotated":self.chk_export_annotated.isChecked(),"export_csv":self.chk_export_csv.isChecked(),"zones":self.current_analysis_zones(),"show_zones":self.chk_show_zones.isChecked(),"standing_settings":self.get_standing_settings(),"raw_output_path":os.path.join(out,f"{base}_ROIVIDEO.mp4"),"annotated_output_path":os.path.join(out,f"{base}_ANNOTATIONVIDEO.mp4"),"csv_output_path":os.path.join(out,f"{base}_CSV.csv")}
+        params["grid_calibration"] = getattr(self, "grid_calibration", None)
         self.pause_playback_only();self.export_worker=BatchExportWorker(params);self.export_worker.progressChanged.connect(self.progress.setValue);self.export_worker.statusChanged.connect(self.log);self.export_worker.doneSignal.connect(self.on_export_done);self.export_worker.errorSignal.connect(self.on_export_error);self.set_export_busy(True);self.export_worker.start()
     def start_recording_session(self,out):
         os.makedirs(out,exist_ok=True);self.recording_started_dir=out;self.recording_export_raw=self.chk_export_raw.isChecked();self.recording_export_annotated=self.chk_export_annotated.isChecked();self.recording_export_csv=self.chk_export_csv.isChecked();self.recording_imgsz=int(self.imgsz_combo.currentData());self.recording_frame_count=0;self.recording_csv_rows=[];self.recording_zones=self.current_analysis_zones();self.recording_standing_settings=self.get_standing_settings();self.state.reset();self._save_zone_reference_for_output(out,"webcam_capture",self.last_live_frame);roi=self.confirmed_roi or tuple(self.preview.crop);x1,y1,x2,y2=roi;cw,ch=x2-x1,y2-y1;ow,oh=cw,ch;self.recording_raw_path=os.path.join(out,"webcam_capture_ROIVIDEO.mp4");self.recording_ann_path=os.path.join(out,"webcam_capture_ANNOTATIONVIDEO.mp4");self.recording_csv_path=os.path.join(out,"webcam_capture_CSV.csv")

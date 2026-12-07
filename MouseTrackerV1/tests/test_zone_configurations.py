@@ -1,4 +1,5 @@
 import csv
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -116,6 +117,9 @@ def test_trimmed_tracker_export_and_legacy_indexing(tmp_path, monkeypatch, app):
                   export_annotated=False, det_conf=.5, kpt_conf=.5, smoothing=False,
                   zones=[rectangle()], csv_output_path=str(tmp_path / 'mouse_CSV.csv'),
                   raw_output_path=str(tmp_path / 'mouse_ROIVIDEO.mp4'))
+    params['grid_calibration'] = zones.Calibration(dict(
+        version=1, image_size=[64, 48], corners=[[13, 12], [47, 14], [45, 38], [15, 37]],
+        width_cm=30, height_cm=20, border_cm=3))
     worker = legacy.BatchExportWorker(params)
     worker._run_export()
     rows = read_csv(Path(params['csv_output_path']))
@@ -125,6 +129,10 @@ def test_trimmed_tracker_export_and_legacy_indexing(tmp_path, monkeypatch, app):
     assert zones.load_zone_layout_from_csv(Path(params['csv_output_path']))[0].label == 'A'
     assert calls == [(30, 40, 3)] * 3
     overlay = zones.CsvOverlayStore(Path(params['csv_output_path']), 3)
+    saved = zones.Calibration(json.loads(overlay.zone_calibration_json))
+    assert saved.size.tolist() == [40, 30]
+    np.testing.assert_allclose(saved.corners, params['grid_calibration'].corners - [10, 10])
+    assert overlay.arena_center is None
     assert overlay.detected.tolist() == [True] * 3
     assert overlay.center[0].tolist() == [5., 5.]
     for row in rows:
@@ -377,3 +385,70 @@ def test_trajectory_preserves_frame_extent_and_tracking_gaps(tmp_path):
     store.detected[:] = False
     with pytest.raises(ValueError, match='No detected'):
         store.trajectory_figure(20, 10)
+
+def test_oft_grid_center_and_configuration_round_trip(tmp_path, monkeypatch, ctx, app):
+    ctx.recent = SimpleNamespace(remember_path=lambda *args: None)
+    video = tmp_path / 'floor.avi'
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*'MJPG'), 10, (64, 48))
+    for _ in range(2):
+        writer.write(np.zeros((48, 64, 3), dtype=np.uint8))
+    writer.release()
+    cal = zones.Calibration(dict(version=1, image_size=[64, 48], width_cm=50,
+                                 height_cm=40, border_cm=5,
+                                 corners=[[4, 5], [61, 7], [53, 45], [9, 44]]))
+    # Map points on opposite sides of the left center boundary into the tilted video.
+    points = cv2.perspectiveTransform(np.float32([[[5.1, 20], [4.9, 20]]]), cal.inverse)[0]
+    source = tmp_path / 'batch.csv'
+    existing = rectangle('Other', (0, 0, 2, 2))
+    write_csv(source, [dict(center_x=x, center_y=y, zone_layout=zones.encode_zone_layout([existing]),
+                            arena_calibration=json.dumps(cal.data)) for x, y in points])
+    view = zones.ZoneCsvView(ctx)
+    def open_csv(path):
+        view.receive_handoff(SimpleNamespace(data=dict(video_path=str(video), csv_path=str(path))))
+    open_csv(source)
+    assert view.show_grid.isChecked() and view.grid_spacing.value() == 5
+    np.testing.assert_allclose(view.canvas.arena_grid_segments, cal.grid_segments(5))
+    np.testing.assert_allclose(view.canvas.arena_center_preview, cal.polygons()[0])
+    rendered = view.canvas.grab().toImage()
+    edge = cal.polygons()[0][:2].mean(axis=0)
+    x, y = map(round, view.canvas.img_to_view(*edge))
+    pixels = [rendered.pixelColor(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+    assert any(color.green() > 180 and color.red() < 150 for color in pixels)
+    assert '40 × 30 cm' in view.arena_info.text()
+    assert [z.label for z in view.canvas.zones] == ['Other']
+    view.grid_spacing.setValue(10)
+    np.testing.assert_allclose(view.canvas.arena_grid_segments, cal.grid_segments(10))
+    view.apply_center.click()
+    view.apply_center.click()
+    assert [z.zone_id for z in view.canvas.zones] == ['arena-0', existing.zone_id]
+    np.testing.assert_allclose(view.canvas.zones[0].points, cal.polygons()[0])
+    view.show_grid.setChecked(False)
+    assert not len(view.canvas.arena_grid_segments)
+    out = tmp_path / 'layout.csv'
+    monkeypatch.setattr(zones.QFileDialog, 'getSaveFileName', lambda *a, **kw: (str(out), 'CSV'))
+    monkeypatch.setattr(QMessageBox, 'information', lambda *a: None)
+    view._save_configuration_as()
+    assert [row['zone'] for row in read_csv(out)] == ['Center', 'Outside']
+    other = tmp_path / 'legacy.csv'
+    write_csv(other, [dict(center_x=5, center_y=5, arena_calibration=json.dumps(
+        dict(cal.data, image_size=[128, 96])))])
+    open_csv(other)
+    assert view.arena_setup.isEnabled() and not view.apply_center.isEnabled()
+    assert not len(view.canvas.arena_grid_segments)
+    assert "Saved dimensions differ" in view.arena_info.text()
+    def confirm_setup(dialog):
+        dialog.loader.wait()
+        app.processEvents()
+        assert dialog.video == str(video)
+        dialog.apply(dict(cal.data, border_cm=8))
+        dialog.confirm()
+        return dialog.result()
+    monkeypatch.setattr(zones.ArenaDialog, 'exec_', confirm_setup)
+    view.arena_setup.click()
+    assert view.calibration.border == 8
+    assert view.apply_center.isEnabled() and not view.canvas.zones
+    open_csv(out)
+    assert view.calibration.border == 5
+    np.testing.assert_allclose(view.canvas.zones[0].points, view.canvas.arena_center_preview)
+    view.cleanup()
+    view.deleteLater()
