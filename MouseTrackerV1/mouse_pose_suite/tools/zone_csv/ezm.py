@@ -1,5 +1,6 @@
 """Elevated zero-maze geometry in pixels of the matching video."""
 
+from bisect import bisect_left
 from functools import cached_property
 import math
 
@@ -39,6 +40,7 @@ class EzmLayout:
             raise ValueError("Mark four distinct wall boundaries in clockwise order.")
         if len(self.boundaries):
             offsets = (self.boundaries - self.boundaries[0]) % 360
+            self.sector_ends = offsets[1:].round(10).tolist()
             if np.any(np.diff(np.r_[offsets, 360]) < 1):
                 raise ValueError("Mark four distinct wall boundaries in clockwise order.")
 
@@ -90,11 +92,18 @@ class EzmLayout:
         return zones
 
     def classify(self, x, y):
-        # The first clockwise sector owns a shared edge, as in the generic zone classifier.
-        for label, contour in self._sectors:
-            if cv2.pointPolygonTest(contour, (x, y), False) >= 0:
-                return label
-        return "Outside"
+        if not len(self.boundaries):
+            return "Outside"
+        dx, dy = x - self.center[0], y - self.center[1]
+        c, s = self.axes[0, 0], self.axes[1, 0]
+        u, v = c * dx + s * dy, -s * dx + c * dy
+        # Include points exactly on either fitted ellipse despite rotation roundoff.
+        if (math.hypot(u / self.inner[0], v / self.inner[1]) < 1 - 1e-12 or
+                math.hypot(u / self.outer[0], v / self.outer[1]) > 1 + 1e-12):
+            return "Outside"
+        offset = round((math.degrees(math.atan2(dy, dx)) - self.boundaries[0]) % 360, 10) % 360
+        index = bisect_left(self.sector_ends, offset)
+        return "Open" if self.first_open == (index % 2 == 0) else "Closed"
 
     def draw(self, frame):
         scale = np.asarray(frame.shape[1::-1]) / self.size

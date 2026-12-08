@@ -215,12 +215,16 @@ def encode_zone_layout(zones: List[AnalysisZone], ezm_layout: Optional[EzmLayout
     )
 
 
-def decode_zone_layout(text: str) -> List[AnalysisZone]:
+def _parse_zone_layout(text):
     text = str(text or "").strip()
-    if not text:
-        return []
     try:
-        data = json.loads(text)
+        return json.loads(text) if text else None
+    except ValueError:
+        return None
+
+
+def _zones_from_payload(data):
+    try:
         if isinstance(data, list):
             raw_zones = data  # tolerate an early/list-only schema
         elif isinstance(data, dict):
@@ -236,7 +240,11 @@ def decode_zone_layout(text: str) -> List[AnalysisZone]:
         return []
 
 
-def load_zone_layout_from_csv(csv_path: Path) -> List[AnalysisZone]:
+def decode_zone_layout(text: str) -> List[AnalysisZone]:
+    return _zones_from_payload(_parse_zone_layout(text))
+
+
+def _read_zone_layout_text(csv_path: Path) -> str:
     """Load embedded Zone layout metadata from any non-empty CSV row.
 
     V20 writes metadata only to the first data row, but scanning until the first
@@ -244,20 +252,24 @@ def load_zone_layout_from_csv(csv_path: Path) -> List[AnalysisZone]:
     """
     csv_path = Path(csv_path)
     if not csv_path.is_file():
-        return []
+        return ""
     try:
         with csv_path.open("r", newline="", encoding="utf-8-sig") as fh:
             reader = csv.DictReader(fh)
             fields = set(reader.fieldnames or [])
             if ZONE_LAYOUT_COL not in fields:
-                return []
+                return ""
             for row in reader:
                 value = str(row.get(ZONE_LAYOUT_COL, "") or "").strip()
                 if value:
-                    return decode_zone_layout(value)
+                    return value
     except Exception:
-        return []
-    return []
+        return ""
+    return ""
+
+
+def load_zone_layout_from_csv(csv_path: Path) -> List[AnalysisZone]:
+    return decode_zone_layout(_read_zone_layout_text(csv_path))
 
 
 def zone_summary_path(csv_path: Path) -> Path:
@@ -956,50 +968,49 @@ class ZoneCsvView(QWidget):
         self._loaded_revision = self._pair_revision(job)
         cached = self._cache.pop((job.video_path, job.csv_path), None)
         from_cache = cached and cached[0] == self._loaded_revision
-        if from_cache:
-            _, zones, self.calibration, self.ezm_layout = cached
-            zone_source = "session"
-        else:
-            zones = load_zone_layout_from_csv(job.csv_path)
-            zone_source = "CSV" if zones else "none"
-
-        self.canvas.zones = [z.clone() for z in zones]
-        self.selected_ids = set(); self.canvas.set_zone_selection_ids(set(), -1, False)
-        self._refresh_tree(); self._open_video(job.video_path)
+        self._open_video(job.video_path)
         try:
             self.overlay = CsvOverlayStore(job.csv_path, self.frame_count)
         except Exception as exc:
             self.overlay = None
             self.ctx.log_line(f"Could not load CSV overlay {job.csv_path.name}: {exc}", "warning")
+        payload = None
+        if from_cache:
+            _, zones, self.calibration, self.ezm_layout = cached
+            zone_source = "session"
+        else:
+            text = self.overlay.zone_layout_json if self.overlay is not None else _read_zone_layout_text(job.csv_path)
+            payload = _parse_zone_layout(text)
+            zones = _zones_from_payload(payload)
+            zone_source = "CSV" if zones else "none"
+
+        self.canvas.zones = [z.clone() for z in zones]
+        self.selected_ids = set(); self.canvas.set_zone_selection_ids(set(), -1, False)
+        self._refresh_tree()
         self._show_frame(0)
         self._load_arena()
-        self._load_ezm(from_cache)
+        self._load_ezm(payload)
         kp = "yes" if self.overlay is not None and self.overlay.has_keypoints else "no / legacy CSV"
         self.job_info.setText(
             f"Video: {job.video_path.name}\nCSV: {job.csv_path.name}\n"
             f"Zones: {len(self.canvas.zones)} ({zone_source})\nPose columns: {kp}"
         )
 
-    def _load_ezm(self, from_cache):
-        if not from_cache and self.overlay and self.overlay.zone_layout_json:
+    def _load_ezm(self, payload):
+        if isinstance(payload, dict) and "ezm" in payload:
             try:
-                payload = json.loads(self.overlay.zone_layout_json)
-            except ValueError:
-                payload = None
-            if isinstance(payload, dict) and "ezm" in payload:
-                try:
-                    self.ezm_layout = EzmLayout(payload["ezm"])
-                    frame = self.current_frame_bgr
-                    if frame is None or not np.array_equal(self.ezm_layout.size, frame.shape[1::-1]):
-                        self._replace_ezm_zones([])
-                    else:
-                        self._replace_ezm_zones(self.ezm_layout.zones())
-                except (ValueError, TypeError, KeyError, OverflowError, cv2.error) as exc:
-                    self.ezm_layout = None
+                self.ezm_layout = EzmLayout(payload["ezm"])
+                frame = self.current_frame_bgr
+                if frame is None or not np.array_equal(self.ezm_layout.size, frame.shape[1::-1]):
                     self._replace_ezm_zones([])
-                    self._update_ezm()
-                    self.ezm_info.setText(f"Review the saved layout in EZM Setup. {exc}")
-                    return
+                else:
+                    self._replace_ezm_zones(self.ezm_layout.zones())
+            except (ValueError, TypeError, KeyError, OverflowError, cv2.error) as exc:
+                self.ezm_layout = None
+                self._replace_ezm_zones([])
+                self._update_ezm()
+                self.ezm_info.setText(f"Review the saved layout in EZM Setup. {exc}")
+                return
         self._update_ezm()
 
     def _ezm_approved(self, job):
@@ -1017,6 +1028,7 @@ class ZoneCsvView(QWidget):
         self.ezm_setup.setEnabled(job is not None and self.current_frame_bgr is not None)
         self.clear_ezm.setVisible(active)
         self.zone_box.setEnabled(not active)
+        self.canvas.setEnabled(not active)
         self.apply_csv.setEnabled(not active)
         self.apply_center.setEnabled(not active and self.calibration is not None)
         if active:

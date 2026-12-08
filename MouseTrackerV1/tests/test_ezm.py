@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 import pytest
+from PyQt5.QtCore import QEvent, QPoint, Qt
+from PyQt5.QtGui import QMouseEvent
 from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from mouse_pose_suite.tools.zone_csv import view
@@ -29,6 +31,20 @@ def test_detect_maze_requires_one_complete_ring():
     for invalid in (frame[:, :170], np.hstack([frame, frame]), np.zeros_like(frame)):
         with pytest.raises(ValueError, match="manually"):
             detect_ring(invalid, invalid.shape[1::-1])
+
+
+def test_curved_edges_classify_subpixel_centers():
+    layout = view.EzmLayout(dict(version=1, image_size=[240, 180], center=[120, 90],
+                                 inner=[50, 35], outer=[75, 60], rotation=32,
+                                 boundaries=[350, 80, 170, 260]))
+    # Construct points independently in the ellipse's local axes.
+    theta, rotation = np.deg2rad([1, 32])
+    transform = np.array([[np.cos(rotation), -np.sin(rotation)],
+                          [np.sin(rotation), np.cos(rotation)]])
+    for axes, factor, label in [((50, 35), .9999, "Outside"), ((50, 35), 1, "Open"),
+                                ((75, 60), .99999, "Open"), ((75, 60), 1.0001, "Outside")]:
+        point = [120, 90] + transform @ (factor * np.array(axes) * [np.cos(theta), np.sin(theta)])
+        assert layout.classify(*point) == label
 
 
 def test_ezm_dialog_scores_tracks_and_reopens_approved_layout(tmp_path, monkeypatch):
@@ -96,6 +112,15 @@ def test_ezm_dialog_scores_tracks_and_reopens_approved_layout(tmp_path, monkeypa
         editor.ezm_setup.click()
         assert editor.ezm_layout is not None
         assert len(editor.canvas.zones) == 4
+        editor.show()
+        app.processEvents()
+        canvas = editor.canvas
+        before = canvas.get_zones()
+        for kind, x in [(QEvent.MouseButtonPress, 160), (QEvent.MouseMove, 180),
+                        (QEvent.MouseButtonRelease, 180)]:
+            pos = QPoint(*map(round, canvas.img_to_view(x, 126)))
+            app.sendEvent(canvas, QMouseEvent(kind, pos, Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
+        assert canvas.get_zones() == before
         assert editor.arena_setup.isEnabled()
         assert "zone=Previous" in editor.csv_info.text()
         assert "EZM preview: Open" in editor.csv_info.text()
@@ -151,6 +176,36 @@ def test_ezm_dialog_scores_tracks_and_reopens_approved_layout(tmp_path, monkeypa
         assert not editor.canvas.zones
         assert "review" in editor.ezm_info.text().lower()
         assert "EZM preview" not in editor.csv_info.text()
+
+        # The crop removes 30 pixels from the left. Shift both the tracked
+        # centers and the reviewed geometry into that same coordinate system.
+        crop_csv = tmp_path / "crop-tracks.csv"
+        with crop_csv.open("w", newline="") as stream:
+            csv_writer = csv.writer(stream)
+            csv_writer.writerow(["clip_frame_idx", "center_x", "center_y", "detected"])
+            csv_writer.writerows((i, float(x) - 30, y, detected)
+                                 for i, (x, y, detected) in enumerate(tracks))
+        def configure_crop(dialog):
+            assert dialog.loader.wait(5000)
+            app.processEvents()
+            dialog.detect_maze()
+            np.testing.assert_allclose(dialog.ring().center, [90, 90], atol=2)
+            dialog.canvas.points = [(152, 90), (90, 145), (30, 90), (90, 35)]
+            dialog.refresh()
+            dialog.confirm_button.click()
+            return dialog.result()
+
+        open_csv(mismatch, crop_csv)
+        monkeypatch.setattr(view.EzmDialog, "exec_", configure_crop)
+        editor.ezm_setup.click()
+        crop_output = tmp_path / "crop-scored.csv"
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(crop_output), "CSV"))
+        editor._save_configuration_as()
+        with crop_output.open(newline="") as stream:
+            crop_rows = list(csv.DictReader(stream))
+        # Detected center is subpixel-fitted; only compare non-divider points.
+        for i in [0, 1, 2, 3, 8, 9, 10, 11]:
+            assert crop_rows[i]["zone"] == rows[i]["zone"]
 
         open_csv(alternate, source)
         def reuse(dialog):
