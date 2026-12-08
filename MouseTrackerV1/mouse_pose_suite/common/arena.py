@@ -7,7 +7,8 @@ import cv2
 import numpy as np
 
 
-LAB_SIDE_CM = 97.79  # 38.5 inches across the full black square
+LAB_SIDE_CM = 91.0
+LEGACY_LAB_SIDE_CM = 97.79  # Allow previously saved calibrations to keep their scale.
 
 def ordered(points):
     p = np.asarray(points, dtype=np.float32).reshape(4, 2)
@@ -75,8 +76,12 @@ class Calibration:
         if self.size.shape != (2,) or self.corners.shape != (4, 2):
             raise ValueError('Calibration requires image_size [width, height] and four [x, y] corners.')
         self.width, self.height, self.border = [float(self.data[k]) for k in ('width_cm', 'height_cm', 'border_cm')]
-        if self.data.get('preset') == 'lab' and (self.width, self.height) != (LAB_SIDE_CM, LAB_SIDE_CM):
-            raise ValueError(f'Lab arena requires {LAB_SIDE_CM} cm on both sides.')
+        if self.data.get('preset') == 'lab' and (
+            self.width != self.height or self.width not in (LAB_SIDE_CM, LEGACY_LAB_SIDE_CM)
+        ):
+            raise ValueError(
+                f'Lab arena requires a {LAB_SIDE_CM:g} cm square or a {LEGACY_LAB_SIDE_CM:g} cm legacy square.'
+            )
         if not np.isfinite([*self.size, *self.corners.ravel(), self.width, self.height, self.border]).all():
             raise ValueError('Calibration values must be finite.')
         if min(self.size) <= 0 or self.border <= 0 or min(self.width, self.height) <= 2*self.border:

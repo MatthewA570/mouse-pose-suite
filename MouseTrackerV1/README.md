@@ -48,7 +48,7 @@ A magenta matrix (grid) now maps a rectangular open-field floor inside the Track
 
 1. Open a video and click **Arena Setup** in the Source controls.
 2. Use **Detect Arena** or **Place Corners**. In **Lab arena**, mark the full black square, including any area beyond the plexiglass. Start at the top left and go clockwise. Drag to correct the outline before confirming.
-3. **Lab arena** locks both sides at 97.79 cm (38.5 inches). Enter a positive **Periphery width (cm)** measured inward from those edges, smaller than half the shorter side. **Custom** allows other dimensions and is used for older files. Switching to Lab arena clears the markers so you can check the boundary on video.
+3. **Lab arena** defaults to 91 × 91 cm and locks both dimensions. Saved calibrations keep their recorded dimensions. Enter a positive **Periphery width (cm)** measured inward from those edges, smaller than half the shorter side. **Custom** allows other dimensions. Switching to Lab arena clears the markers so you can check the boundary on video.
 4. Click **Confirm**. This resets the ROI to the full frame, applies Center/Periphery zones, and enables the grid. Apply a smaller ROI afterward if needed.
 5. Adjust **Cell size (cm)**, which defaults to **5 cm**, or toggle **Show arena grid**. The preview legend displays spacing and arena dimensions.
 
@@ -481,7 +481,7 @@ Arena Analysis is an optional Batch Predict workflow for a rectangular, planar o
 1. Select the Batch source first, then click **Set Up / Load Arena**. Folder mode initially uses the first sorted video as reference. Tracker has an **Arena Setup** button for the same dialog.
 2. Use **Choose Video** if needed. The background is a median of up to 25 evenly sampled frames, reduced to a maximum long edge of 960 pixels for detection/editing.
 3. Use **Detect Arena** or **Place Corners**. In **Lab arena**, mark the full black square, including any area beyond the plexiglass. Start at the top left and go clockwise. Drag to correct the outline before confirming.
-4. **Lab arena** locks both sides at 97.79 cm (38.5 inches). Enter a positive **Periphery width (cm)** measured inward from those edges, smaller than half the shorter side. **Custom** allows other dimensions and is used for older files. Switching to Lab arena clears the markers so you can check the boundary on video.
+4. **Lab arena** defaults to 91 × 91 cm and locks both dimensions. Saved calibrations keep their recorded dimensions. Enter a positive **Periphery width (cm)** measured inward from those edges, smaller than half the shorter side. **Custom** allows other dimensions. Switching to Lab arena clears the markers so you can check the boundary on video.
 5. Use **Load** for an existing calibration JSON. Use **Save** to write calibration JSON and a same-stem PNG reference image. **Confirm** accepts the current geometry into the calling tool; it does not itself save a user-selected calibration file.
 6. In Batch, confirmation enables **Enable Arena Analysis**. Start prediction normally. Enabling the checkbox without a calibration is rejected.
 

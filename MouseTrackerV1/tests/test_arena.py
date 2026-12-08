@@ -366,7 +366,7 @@ def test_lab_preset_and_legacy_review(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     dialog = ArenaDialog()
     assert dialog.preset.currentData() == 'lab'
-    assert all(s.isReadOnly() and s.value() == 97.79 for s in dialog.spins[:2])
+    assert all(s.isReadOnly() and s.value() == 91 for s in dialog.spins[:2])
     assert not dialog.spins[2].isReadOnly()
     dialog.apply(calibration().data)
     assert dialog.current().data['preset'] == 'custom'
@@ -386,8 +386,28 @@ def test_lab_preset_and_legacy_review(tmp_path, monkeypatch):
     assert cal.data['preset'] == 'lab' and cal.border == 5
     np.testing.assert_allclose(cal.corners, corners)
     mapped = np.array([cal.map(p) for p in corners])
-    np.testing.assert_allclose(mapped, [[0,0],[97.79,0],[97.79,97.79],[0,97.79]], atol=1e-5)
-    assert np.linalg.norm(mapped[1] - mapped[0]) == pytest.approx(97.79)
+    np.testing.assert_allclose(mapped, [[0,0],[91,0],[91,91],[0,91]], atol=1e-5)
+    assert np.linalg.norm(mapped[1] - mapped[0]) == pytest.approx(91)
     with pytest.raises(ValueError, match='Lab arena'):
         Calibration(dict(cal.data, width_cm=90))
+    with pytest.raises(ValueError, match='Lab arena'):
+        Calibration(dict(cal.data, width_cm=97.79))
+    dialog.close()
+
+
+def test_saved_lab_calibration_keeps_original_dimensions(monkeypatch):
+    from PyQt5.QtWidgets import QApplication, QMessageBox
+    from mouse_pose_suite.common.arena_dialog import ArenaDialog
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(QMessageBox, 'warning', lambda parent, title, message: pytest.fail(message))
+    saved = dict(calibration().data, preset='lab', width_cm=97.79, height_cm=97.79)
+    dialog = ArenaDialog(calibration=saved)
+    restored = dialog.current().scaled([400, 300])
+    assert (restored.width, restored.height) == (97.79, 97.79)
+    assert restored.data['preset'] == 'lab'
+    np.testing.assert_allclose(restored.map([360, 260]), [97.79, 97.79], atol=1e-5)
+    dialog.preset.setCurrentIndex(1)
+    dialog.preset.setCurrentIndex(0)
+    assert all(s.value() == 91 for s in dialog.spins[:2])
     dialog.close()
