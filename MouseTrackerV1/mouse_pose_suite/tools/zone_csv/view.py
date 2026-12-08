@@ -21,7 +21,7 @@ from PyQt5.QtWidgets import (
     QShortcut, QSlider, QSplitter, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ...common.arena import Calibration
+from ...common.arena import Calibration, source_signature
 from ...common.arena_dialog import ArenaDialog
 from ..tracker.legacy import (
     AnalysisZone, RegionEditDialog, RoiVideoCanvas, ZoneLayerTree,
@@ -30,6 +30,8 @@ from ..tracker.legacy import (
     save_zone_reference_image,
 )
 from ..batch_predict.workers import VIDEO_EXTS
+from .ezm import EzmLayout
+from .ezm_dialog import EzmDialog
 from .occupancy import measure_occupancy, save_occupancy
 
 
@@ -198,12 +200,14 @@ def zone_from_dict(d: dict) -> AnalysisZone:
     )
 
 
-def encode_zone_layout(zones: List[AnalysisZone]) -> str:
+def encode_zone_layout(zones: List[AnalysisZone], ezm_layout: Optional[EzmLayout] = None) -> str:
     """Compact Zone/Group geometry stored inside the CSV itself."""
     payload = {
         "version": 1,
         "zones": [zone_to_dict(z) for z in (zones or [])],
     }
+    if ezm_layout is not None:
+        payload["ezm"] = ezm_layout.data
     return json.dumps(
         payload,
         ensure_ascii=False,
@@ -260,7 +264,10 @@ def zone_summary_path(csv_path: Path) -> Path:
     return csv_path.with_name(csv_path.stem + "_ZONE_SUMMARY.csv")
 
 
-def apply_zones_to_csv(csv_path: Path, zones: List[AnalysisZone], output_path: Optional[Path] = None, *, fps: float, calibration: Optional[Calibration] = None) -> Tuple[int, int]:
+def apply_zones_to_csv(
+    csv_path: Path, zones: List[AnalysisZone], output_path: Optional[Path] = None, *,
+    fps: float, calibration: Optional[Calibration] = None, ezm_layout: Optional[EzmLayout] = None,
+) -> Tuple[int, int]:
     """Update Zone labels/layout and write a matching ROI occupancy summary.
 
     An output_path writes a separate configuration without invalidating summaries.
@@ -273,6 +280,10 @@ def apply_zones_to_csv(csv_path: Path, zones: List[AnalysisZone], output_path: O
     """
     if not math.isfinite(fps) or fps <= 0:
         raise ValueError("A positive, finite video frame rate is required for ROI time totals.")
+    if ezm_layout is not None:
+        if output_path is None:
+            raise ValueError("Save EZM zones to a separate CSV to preserve the original results.")
+        zones = ezm_layout.zones()
     csv_path = Path(csv_path)
     destination = Path(output_path) if output_path is not None else csv_path
     if output_path is not None and (
@@ -289,7 +300,7 @@ def apply_zones_to_csv(csv_path: Path, zones: List[AnalysisZone], output_path: O
     tmp = Path(tmp_name)
     assigned = 0
     detected_rows = 0
-    layout_text = encode_zone_layout(zones)
+    layout_text = encode_zone_layout(zones, ezm_layout)
     summary_tmp = None
     previous_frame = None
 
@@ -357,7 +368,8 @@ def apply_zones_to_csv(csv_path: Path, zones: List[AnalysisZone], output_path: O
                             row[ZONE_COL] = "Missing"
                         else:
                             detected_rows += 1
-                            label = classify_point_zone((x, y), zones)
+                            label = (ezm_layout.classify(x, y) if ezm_layout is not None
+                                     else classify_point_zone((x, y), zones))
                             row[ZONE_COL] = label
                             if label not in {
                                 "Outside", "Missing", ""
@@ -441,11 +453,14 @@ class CsvOverlayStore:
             self.complete_arena_fields = arena_fields <= fields
             self.calibration_json = ""
             self.zone_calibration_json = ""
+            self.zone_layout_json = ""
             self.has_keypoints = all(
                 f"kp{i}_x" in fields and f"kp{i}_y" in fields and f"kp{i}_conf" in fields
                 for i in range(9)
             )
             for seq, row in enumerate(reader):
+                if not self.zone_layout_json:
+                    self.zone_layout_json = (row.get(ZONE_LAYOUT_COL) or "").strip()
                 try:
                     idx = int(float(row.get("clip_frame_idx", row.get("frame_idx", seq))))
                 except Exception:
@@ -592,6 +607,7 @@ class ZoneCsvView(QWidget):
         self._cache = {}
         self._loaded_revision = None
         self.calibration = None
+        self.ezm_layout = None
         self.default_alpha = 85
         self._build_ui()
         self.video_mode.setCurrentIndex(1)
@@ -599,6 +615,7 @@ class ZoneCsvView(QWidget):
         self.show_grid.toggled.connect(self._update_grid)
         self.grid_spacing.valueChanged.connect(self._update_grid)
         self._update_grid()
+        self._update_ezm()
 
     def _build_ui(self):
         root = QVBoxLayout(self)
@@ -695,6 +712,18 @@ class ZoneCsvView(QWidget):
         self.apply_center.clicked.connect(self._apply_center)
         controls.addWidget(self.apply_center)
         lv.addWidget(arena)
+        ezm = QGroupBox("Elevated Zero Maze")
+        ezm_controls = QVBoxLayout(ezm)
+        self.ezm_setup = QPushButton("EZM Setup…")
+        self.ezm_setup.clicked.connect(self._setup_ezm)
+        ezm_controls.addWidget(self.ezm_setup)
+        self.ezm_info = QLabel()
+        self.ezm_info.setWordWrap(True)
+        ezm_controls.addWidget(self.ezm_info)
+        self.clear_ezm = QPushButton("Clear EZM Zones")
+        self.clear_ezm.clicked.connect(self._clear_ezm)
+        ezm_controls.addWidget(self.clear_ezm)
+        lv.addWidget(ezm)
         split.addWidget(left)
 
         center = QWidget()
@@ -739,8 +768,8 @@ class ZoneCsvView(QWidget):
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0,0,0,0)
-        zone_box = QGroupBox("Zones")
-        zv = QVBoxLayout(zone_box)
+        self.zone_box = QGroupBox("Zones")
+        zv = QVBoxLayout(self.zone_box)
 
         tools = QHBoxLayout()
         self.shape = QComboBox()
@@ -775,13 +804,13 @@ class ZoneCsvView(QWidget):
         hint.setWordWrap(True)
         hint.setStyleSheet("color:#8f9aa9;font-size:11px;")
         zv.addWidget(hint)
-        rv.addWidget(zone_box)
+        rv.addWidget(self.zone_box)
 
         save_layout = QPushButton("Save Zone Preview")
         save_layout.clicked.connect(self._save_current_layout)
-        apply = QPushButton("Apply Zones → Current CSV")
-        apply.setToolTip("Replaces this CSV and invalidates matching arena summaries.")
-        apply.clicked.connect(self._apply_current_csv)
+        self.apply_csv = QPushButton("Apply Zones → Current CSV")
+        self.apply_csv.setToolTip("Replaces this CSV and invalidates matching arena summaries.")
+        self.apply_csv.clicked.connect(self._apply_current_csv)
         save_config = QPushButton("Save Configuration As…")
         save_config.setObjectName("primary")
         save_config.clicked.connect(self._save_configuration_as)
@@ -794,7 +823,7 @@ class ZoneCsvView(QWidget):
         export_heatmap.clicked.connect(self._export_occupancy)
         rv.addWidget(export_heatmap)
         rv.addWidget(save_layout)
-        rv.addWidget(apply)
+        rv.addWidget(self.apply_csv)
         rv.addStretch(1)
         split.addWidget(right)
 
@@ -915,7 +944,7 @@ class ZoneCsvView(QWidget):
         job = self.current_job()
         if job is not None and self._loaded_revision is not None:
             self._cache[job.video_path, job.csv_path] = (
-                self._loaded_revision, self.canvas.get_zones(), self.calibration)
+                self._loaded_revision, self.canvas.get_zones(), self.calibration, self.ezm_layout)
 
     def current_job(self) -> Optional[ZoneJob]:
         return self.jobs[self.job_index] if 0 <= self.job_index < len(self.jobs) else None
@@ -926,8 +955,9 @@ class ZoneCsvView(QWidget):
         if job is None: return
         self._loaded_revision = self._pair_revision(job)
         cached = self._cache.pop((job.video_path, job.csv_path), None)
-        if cached and cached[0] == self._loaded_revision:
-            _, zones, self.calibration = cached
+        from_cache = cached and cached[0] == self._loaded_revision
+        if from_cache:
+            _, zones, self.calibration, self.ezm_layout = cached
             zone_source = "session"
         else:
             zones = load_zone_layout_from_csv(job.csv_path)
@@ -943,11 +973,98 @@ class ZoneCsvView(QWidget):
             self.ctx.log_line(f"Could not load CSV overlay {job.csv_path.name}: {exc}", "warning")
         self._show_frame(0)
         self._load_arena()
+        self._load_ezm(from_cache)
         kp = "yes" if self.overlay is not None and self.overlay.has_keypoints else "no / legacy CSV"
         self.job_info.setText(
             f"Video: {job.video_path.name}\nCSV: {job.csv_path.name}\n"
-            f"Zones: {len(zones)} ({zone_source})\nPose columns: {kp}"
+            f"Zones: {len(self.canvas.zones)} ({zone_source})\nPose columns: {kp}"
         )
+
+    def _load_ezm(self, from_cache):
+        if not from_cache and self.overlay and self.overlay.zone_layout_json:
+            try:
+                payload = json.loads(self.overlay.zone_layout_json)
+            except ValueError:
+                payload = None
+            if isinstance(payload, dict) and "ezm" in payload:
+                try:
+                    self.ezm_layout = EzmLayout(payload["ezm"])
+                    frame = self.current_frame_bgr
+                    if frame is None or not np.array_equal(self.ezm_layout.size, frame.shape[1::-1]):
+                        self._replace_ezm_zones([])
+                    else:
+                        self._replace_ezm_zones(self.ezm_layout.zones())
+                except (ValueError, TypeError, KeyError, OverflowError, cv2.error) as exc:
+                    self.ezm_layout = None
+                    self._replace_ezm_zones([])
+                    self._update_ezm()
+                    self.ezm_info.setText(f"Review the saved layout in EZM Setup. {exc}")
+                    return
+        self._update_ezm()
+
+    def _ezm_approved(self, job):
+        frame = self.current_frame_bgr
+        if job is None or frame is None or not np.array_equal(self.ezm_layout.size, frame.shape[1::-1]):
+            return False
+        try:
+            return self.ezm_layout.data.get("approved_source") == source_signature(job.video_path)
+        except OSError:
+            return False
+
+    def _update_ezm(self):
+        job = self.current_job()
+        active = self.ezm_layout is not None
+        self.ezm_setup.setEnabled(job is not None and self.current_frame_bgr is not None)
+        self.clear_ezm.setVisible(active)
+        self.zone_box.setEnabled(not active)
+        self.apply_csv.setEnabled(not active)
+        self.apply_center.setEnabled(not active and self.calibration is not None)
+        if active:
+            message = "Review the layout in EZM Setup before scoring this video."
+            if self._ezm_approved(job):
+                message = "Layout approved. Use Save Configuration As to score this CSV."
+            self.ezm_info.setText(message)
+        else:
+            self.ezm_info.clear()
+        if self.current_frame_bgr is not None:
+            self.canvas.set_frame(self._render_csv_overlay(self.current_frame_bgr, self.current_frame))
+
+    def _replace_ezm_zones(self, zones):
+        self.canvas.zones = zones
+        self.selected_ids = set()
+        self.canvas.set_zone_selection_ids(set(), -1, False)
+        self._refresh_tree()
+        self.canvas.update()
+
+    def _setup_ezm(self):
+        job = self.current_job()
+        if job is None or self.current_frame_bgr is None:
+            return
+        self.new_zone.setChecked(False)
+        self.timer.stop()
+        self.play.setText("▶")
+        dialog = EzmDialog(self, str(job.video_path), self.ezm_layout)
+        if dialog.exec_():
+            if self.ezm_layout is None and self.canvas.zones and QMessageBox.question(
+                self, "Replace working zones?",
+                "Replace the current working zones with the EZM sectors? The source CSV will be preserved.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            ) != QMessageBox.Yes:
+                return
+            self.ezm_layout = dialog.layout_result
+            self._replace_ezm_zones(self.ezm_layout.zones())
+            self.show_grid.setChecked(False)
+            self._update_ezm()
+
+    def _clear_ezm(self):
+        if QMessageBox.question(
+            self, "Clear EZM Zones", "Clear the working EZM layout for this item?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        ) != QMessageBox.Yes:
+            return
+        self.ezm_layout = None
+        self._replace_ezm_zones([])
+        self._update_ezm()
 
     def _load_arena(self):
         if self.current_frame_bgr is None:
@@ -985,7 +1102,7 @@ class ZoneCsvView(QWidget):
     def _update_grid(self):
         cal = self.calibration
         self.arena_setup.setEnabled(self.current_frame_bgr is not None)
-        self.apply_center.setEnabled(cal is not None)
+        self.apply_center.setEnabled(cal is not None and self.ezm_layout is None)
         self.show_grid.setEnabled(cal is not None)
         self.grid_spacing.setEnabled(cal is not None)
         self.canvas.arena_grid_label = ""
@@ -1011,7 +1128,7 @@ class ZoneCsvView(QWidget):
         self.canvas.update()
 
     def _apply_center(self):
-        if self.calibration is None:
+        if self.calibration is None or self.ezm_layout is not None:
             return
         self.new_zone.setChecked(False)
         center = decode_zone_layout(self.calibration.layout())[0]
@@ -1041,8 +1158,10 @@ class ZoneCsvView(QWidget):
         self.current_frame_bgr = None
         self.canvas.frame_bgr = None
         self.calibration = None
+        self.ezm_layout = None
         self.show_grid.setChecked(False)
         self._update_grid()
+        self._update_ezm()
         self.overlay = None
         self._next_decode_idx = 0
         if self.cap is not None:
@@ -1083,10 +1202,12 @@ class ZoneCsvView(QWidget):
 
         speed_text = f"{speed:.2f} px/s" if math.isfinite(speed) else "-"
         heading_text = f"{heading:.1f}°" if math.isfinite(heading) else "-"
-        self.csv_info.setText(
-            f"CSV · detected={'yes' if detected else 'no'} · speed={speed_text} · "
-            f"heading={heading_text} · zone={zone or '-'}"
-        )
+        info = (f"CSV · detected={'yes' if detected else 'no'} · speed={speed_text} · "
+                f"heading={heading_text} · zone={zone or '-'}")
+        if self.ezm_layout is not None and np.array_equal(self.ezm_layout.size, frame.shape[1::-1]):
+            label = self.ezm_layout.classify(cx, cy) if center is not None else "Missing"
+            info += f" · EZM preview: {label}"
+        self.csv_info.setText(info)
         return disp
 
     def _show_frame(self, idx):
@@ -1471,6 +1592,8 @@ class ZoneCsvView(QWidget):
         return f"Group {n:02d}"
 
     def _group_selected(self):
+        if self.ezm_layout is not None:
+            return
         ids = set(self.selected_ids)
         if len(ids) < 2: return
         existing = []
@@ -1588,6 +1711,8 @@ class ZoneCsvView(QWidget):
 
     def _delete_selected_zones(self):
         """Delete the current Layer selection, matching Tracker's Delete key."""
+        if self.ezm_layout is not None:
+            return
         ids = set(self.selected_ids)
         if not ids:
             item = self.tree.currentItem()
@@ -1674,7 +1799,8 @@ class ZoneCsvView(QWidget):
             return
 
         zones = self.canvas.get_zones()
-        self._remove_legacy_zone_sidecars(job)
+        if self.ezm_layout is None:
+            self._remove_legacy_zone_sidecars(job)
 
         frame = (
             None
@@ -1700,6 +1826,9 @@ class ZoneCsvView(QWidget):
     def _save_configuration_as(self):
         job = self.current_job()
         if job is None:
+            return
+        if self.ezm_layout is not None and not self._ezm_approved(job):
+            QMessageBox.warning(self, "EZM Setup", "Review the layout in EZM Setup before scoring this video.")
             return
         if not self.canvas.zones:
             QMessageBox.warning(self, "Zones", "Create at least one Zone before saving a configuration.")
@@ -1727,8 +1856,14 @@ class ZoneCsvView(QWidget):
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         ) != QMessageBox.Yes:
             return
+        if self.ezm_layout is not None and not self._ezm_approved(job):
+            QMessageBox.warning(self, "EZM Setup", "The video changed. Review the layout again in EZM Setup.")
+            return
         try:
-            assigned, detected = apply_zones_to_csv(job.csv_path, self.canvas.get_zones(), destination, fps=self.fps, calibration=self.calibration)
+            assigned, detected = apply_zones_to_csv(
+                job.csv_path, self.canvas.get_zones(), destination, fps=self.fps,
+                calibration=self.calibration, ezm_layout=self.ezm_layout,
+            )
             self.ctx.log_line(f"Saved zone configuration: {destination} ({assigned}/{detected})", "ok")
             QMessageBox.information(self, "Configuration saved", f"Saved {destination}\nROI time summary: {zone_summary_path(destination).name}\nOriginal tracking results remain active.")
         except Exception as exc:
@@ -1737,6 +1872,8 @@ class ZoneCsvView(QWidget):
     def _apply_current_csv(self):
         job = self.current_job()
         if job is None: return
+        if self.ezm_layout is not None:
+            return
         if not self.canvas.zones:
             QMessageBox.warning(self, "Zones", "Create at least one Zone before applying to CSV."); return
         try:
