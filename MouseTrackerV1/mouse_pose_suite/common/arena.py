@@ -203,9 +203,11 @@ def crop_calibration_for_video(video, approved=None):
         return Calibration(approved).scaled(size)
     corners = detect(frame)
     check_crop_stability(segments, corners)
-    return Calibration(dict(version=1, preset='lab', image_size=list(size),
+    dimensions = approved or dict(preset='lab', width_cm=LAB_SIDE_CM, height_cm=LAB_SIDE_CM, border_cm=10)
+    return Calibration(dict(version=1, preset=dimensions.get('preset'), image_size=list(size),
                             corners=(corners * (np.asarray(size) / frame.shape[1::-1])).tolist(),
-                            width_cm=LAB_SIDE_CM, height_cm=LAB_SIDE_CM, border_cm=10))
+                            width_cm=dimensions['width_cm'], height_cm=dimensions['height_cm'],
+                            border_cm=dimensions['border_cm']))
 
 
 def validate_video(calibration, video):

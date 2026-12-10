@@ -513,6 +513,10 @@ def test_auto_crop_flags_camera_movement(tmp_path):
             cal = crop_calibration_for_video(video)
             np.testing.assert_allclose(cal.corners, polygons[0], atol=4)
             assert cal.width == cal.height
+            reference = dict(calibration().data, preset='custom', width_cm=60, height_cm=40)
+            custom = crop_calibration_for_video(video, reference)
+            assert (custom.width, custom.height, custom.border) == (60, 40, 5)
+            np.testing.assert_allclose(custom.corners, polygons[0], atol=4)
         else:
             with pytest.raises(ValueError, match='boundary changes'):
                 crop_calibration_for_video(video)
