@@ -153,6 +153,8 @@ class PredictConfig:
     export_raw: bool = True
     arena_calibration: Optional[dict] = None
     imgsz: int = DEFAULT_IMGSZ
+    crop_padding: Optional[float] = None
+    approved_crop: Optional[dict] = None
 
 
 @dataclass
@@ -499,6 +501,8 @@ class PredictWorker(QThread):
                     "export_annotated": bool(self.cfg.export_annotated),
                     "export_raw": bool(self.cfg.export_raw),
                     "arena_calibration": self._arena_by_video.get(v),
+                    "crop_calibration": self._crop_by_video.get(v),
+                    "crop_padding": self.cfg.crop_padding,
                     "imgsz": self.cfg.imgsz,
                 }
             )
@@ -565,6 +569,8 @@ class PredictWorker(QThread):
                 completed.add(v)
                 if payload.get('arena_summary'):
                     self._arena_rows.append(payload['arena_summary'])
+                elif self.cfg.crop_padding is not None:
+                    self._arena_rows.append(dict(video=v, status='Completed'))
                 active.pop(wid, None)
                 frame_done[v] = infos[v][3]
                 self.log.emit(
@@ -585,7 +591,7 @@ class PredictWorker(QThread):
                 active.pop(wid, None)
                 tb = str(payload.get("traceback", ""))
                 failures.append(f"{Path(v).name}:\n{tb}")
-                if self.cfg.arena_calibration:
+                if self.cfg.arena_calibration or self.cfg.crop_padding is not None:
                     self._arena_rows.append(dict(video=v, status='Failed', reason=tb))
                 self.log.emit(f"Failed {Path(v).name}:\n{tb}", "error")
 
@@ -606,6 +612,7 @@ class PredictWorker(QThread):
 
     def run(self):
         self._arena_by_video = {}
+        self._crop_by_video = {}
         self._arena_rows = []
         completed = set()
         try:
@@ -621,12 +628,17 @@ class PredictWorker(QThread):
                     continue
                 try:
                     info = video_info(path)
-                    if self.cfg.arena_calibration:
-                        from ...common.arena import Calibration, validate_video
+                    if self.cfg.arena_calibration or self.cfg.crop_padding is not None:
+                        from ...common.arena import ArenaCrop, Calibration, crop_calibration_for_video, validate_video
                         try:
                             self.progress.emit(0, 1, f'Checking arena: {Path(path).name}')
-                            cal, _ = validate_video(Calibration(self.cfg.arena_calibration), path)
-                            self._arena_by_video[path] = cal.data
+                            if self.cfg.arena_calibration:
+                                cal, _ = validate_video(Calibration(self.cfg.arena_calibration), path)
+                                self._arena_by_video[path] = cal.data
+                            if self.cfg.crop_padding is not None:
+                                crop_cal = crop_calibration_for_video(path, self.cfg.approved_crop)
+                                ArenaCrop(crop_cal, self.cfg.crop_padding)
+                                self._crop_by_video[path] = crop_cal.data
                         except ValueError as exc:
                             self._arena_rows.append(dict(video=path, status='Needs arena review', reason=str(exc)))
                             self.log.emit(f'Needs arena review: {Path(path).name}: {exc}', 'warning')
@@ -712,7 +724,8 @@ class PredictWorker(QThread):
             self._mp_stop_event = None
             self._ctx = None
             path = Path(self.cfg.output_dir) / 'arena_batch_summary.csv'
-            if self.cfg.arena_calibration or (self.cfg.export_csv and completed and path.exists()):
+            checks_arena = self.cfg.arena_calibration or self.cfg.crop_padding is not None
+            if checks_arena or (self.cfg.export_csv and completed and path.exists()):
                 import csv
                 from ...common.arena import write_summary
                 try:
@@ -720,16 +733,16 @@ class PredictWorker(QThread):
                     if path.is_file():
                         with path.open(encoding='utf-8') as f:
                             existing = list(csv.DictReader(f))
-                    current = {str(Path(v)) for v in self.cfg.videos} if self.cfg.arena_calibration else completed
+                    current = {str(Path(v)) for v in self.cfg.videos} if checks_arena else completed
                     recorded = {r['video'] for r in self._arena_rows}
-                    status = 'Incomplete' if self.cfg.arena_calibration else 'Invalidated'
-                    reason = 'No completed result; see logs.' if self.cfg.arena_calibration else 'Rerun without arena analysis; prior arena totals no longer apply.'
+                    status = 'Incomplete' if checks_arena else 'Invalidated'
+                    reason = 'No completed result; see logs.' if checks_arena else 'Rerun without arena analysis; prior arena totals no longer apply.'
                     self._arena_rows.extend(dict(video=v, status=status, reason=reason) for v in current-recorded)
                     rows = [r for r in existing if r.get('video') not in current] + self._arena_rows
                     path.parent.mkdir(parents=True, exist_ok=True)
                     write_summary(path, rows)
                     for row in self._arena_rows:
-                        if row.get('status') != 'Completed':
+                        if row.get('status') != 'Completed' or not self.cfg.arena_calibration:
                             write_summary(path.parent/(Path(row['video']).stem+'_ARENA_SUMMARY.csv'), [row])
                 except Exception:
                     self.log.emit('Could not write arena summary:\n'+traceback.format_exc(), 'error')

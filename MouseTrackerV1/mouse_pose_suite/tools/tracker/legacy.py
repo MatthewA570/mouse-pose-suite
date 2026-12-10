@@ -2112,6 +2112,7 @@ class BatchExportWorker(QThread):
         start=clamp(int(p["start_frame"]),0,max(0,total_frames-1));end=clamp(int(p["end_frame"]),0,max(0,total_frames-1))
         if end<start:start,end=end,start
         roi=p.get("confirmed_roi")
+        arena_crop = p.get("arena_crop")
         if roi:x1,y1,x2,y2=map(int,roi)
         else:x1,y1,x2,y2=0,0,int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         cw,ch=max(2,x2-x1),max(2,y2-y1);ow,oh=cw,ch
@@ -2143,7 +2144,12 @@ class BatchExportWorker(QThread):
                 if crop.size==0:raise RuntimeError("The ROI crop result is empty.")
                 kxy=kcf=None;bc=0.0;t=frame_idx/fps
                 if need_model:
-                    result=model(crop,imgsz=int(p.get("imgsz",1280)),verbose=False)[0];kxy,kcf,bc=extract_single_mouse_from_result(result,float(p["det_conf"]),float(p["kpt_conf"]));state.update(frame_idx,t,kxy,kcf,float(p["kpt_conf"]),bc,bool(p["smoothing"]),standing)
+                    infer_frame = arena_crop.apply(crop) if arena_crop is not None else crop
+                    result = model(infer_frame, imgsz=int(p.get("imgsz", 1280)), verbose=False)[0]
+                    kxy, kcf, bc = extract_single_mouse_from_result(result, float(p["det_conf"]), float(p["kpt_conf"]))
+                    if arena_crop is not None and kxy is not None:
+                        kxy = arena_crop.to_source(kxy)
+                    state.update(frame_idx,t,kxy,kcf,float(p["kpt_conf"]),bc,bool(p["smoothing"]),standing)
                     if export_csv:
                         r=state.records[-1];row=[r.frame_idx,r.time_sec,fmt_time(r.time_sec),int(math.floor(r.time_sec)),r.detected,r.center_x,r.center_y,r.heading_deg,r.speed_px_s,r.box_conf]
                         if zones:row.append(classify_point_zone((r.center_x,r.center_y),zones) if r.detected else DEFAULT_ZONE_MISSING)
@@ -2196,9 +2202,9 @@ class FrameInferenceWorker(QThread):
         try:
             while not self._queue.empty():self._queue.get_nowait()
         except Exception:pass
-    def submit(self,job_id,frame_idx,time_sec,infer_frame,det_conf,kpt_conf):
+    def submit(self,job_id,frame_idx,time_sec,infer_frame,det_conf,kpt_conf,arena_crop=None):
         if infer_frame is None:return
-        self.clear_pending();item=(int(job_id),int(frame_idx),float(time_sec),infer_frame.copy(),float(det_conf),float(kpt_conf))
+        self.clear_pending();item=(int(job_id),int(frame_idx),float(time_sec),infer_frame.copy(),float(det_conf),float(kpt_conf),arena_crop)
         try:self._queue.put_nowait(item)
         except queue.Full:pass
     def _load_model_once(self):
@@ -2226,9 +2232,14 @@ class FrameInferenceWorker(QThread):
                 try:item=self._queue.get(timeout=.1)
                 except queue.Empty:continue
                 if item is None:break
-                jid,idx,t,frame,dc,kc=item
+                jid,idx,t,frame,dc,kc,arena_crop=item
                 try:
-                    result=self._predict(frame);kxy,kcf,bc=extract_single_mouse_from_result(result,dc,kc);self.resultReady.emit(jid,idx,t,frame,kxy,kcf,float(bc))
+                    infer_frame = arena_crop.apply(frame) if arena_crop is not None else frame
+                    result = self._predict(infer_frame)
+                    kxy, kcf, bc = extract_single_mouse_from_result(result, dc, kc)
+                    if arena_crop is not None and kxy is not None:
+                        kxy = arena_crop.to_source(kxy)
+                    self.resultReady.emit(jid,idx,t,frame,kxy,kcf,float(bc))
                 except Exception:self.errorSignal.emit(jid,traceback.format_exc())
         except Exception:self.errorSignal.emit(-1,traceback.format_exc())
 
@@ -3836,6 +3847,11 @@ class MainWindow(QWidget):
         return display
 
     # ---------------- Analysis ----------------
+    def active_arena_crop(self):
+        if self.source_mode == "video" and self.confirmed_roi is None:
+            return getattr(self, "arena_crop", None)
+        return None
+
     def draw_analysis_overlay(self,disp,idx,t,kxy,kcf,bc,state=None):
         st=state or self.state;s=self.get_standing_settings();st.update(idx,t,kxy,kcf,self.kpt_conf_value,bc,self.chk_smoothing.isChecked(),s)
         if kxy is not None:draw_pose(disp,kxy,kcf,self.kpt_conf_value,self.chk_points.isChecked(),self.chk_skeleton.isChecked(),self.chk_labels.isChecked())
@@ -3848,7 +3864,13 @@ class MainWindow(QWidget):
         analyze=self.analysis_active if analyze is None else analyze;disp=self.prepare_display_frame(frame)
         if not analyze:cv2.putText(disp,"Analysis OFF",(14,28),cv2.FONT_HERSHEY_SIMPLEX,.8,(220,220,220),2,cv2.LINE_AA);return disp
         if self.model is None:return disp
-        result=self.model.predict(disp,imgsz=int(self.imgsz_combo.currentData()),verbose=False)[0];kxy,kcf,bc=extract_single_mouse_from_result(result,self.det_conf_value,self.kpt_conf_value);return self.draw_analysis_overlay(disp,idx,idx/max(self.fps,1),kxy,kcf,bc)
+        arena_crop = self.active_arena_crop()
+        infer_frame = arena_crop.apply(disp) if arena_crop is not None else disp
+        result = self.model.predict(infer_frame, imgsz=int(self.imgsz_combo.currentData()), verbose=False)[0]
+        kxy, kcf, bc = extract_single_mouse_from_result(result, self.det_conf_value, self.kpt_conf_value)
+        if arena_crop is not None and kxy is not None:
+            kxy = arena_crop.to_source(kxy)
+        return self.draw_analysis_overlay(disp,idx,idx/max(self.fps,1),kxy,kcf,bc)
     def ensure_live_worker(self):
         if not self.model_path:self.show_error("Please load a model first.");return False
         imgsz=int(self.imgsz_combo.currentData())
@@ -3862,7 +3884,7 @@ class MainWindow(QWidget):
         self.analysis_job_active=False;self.analysis_waiting_for_playback=False
     def submit_analysis_frame(self,frame,idx,playback_continue):
         if frame is None or not self.ensure_live_worker():return
-        self.analysis_job_id+=1;self.analysis_job_active=True;self.analysis_waiting_for_playback=bool(playback_continue);disp=self.prepare_display_frame(frame);self.live_worker.submit(self.analysis_job_id,idx,idx/max(self.fps,1),disp,self.det_conf_value,self.kpt_conf_value)
+        self.analysis_job_id+=1;self.analysis_job_active=True;self.analysis_waiting_for_playback=bool(playback_continue);disp=self.prepare_display_frame(frame);self.live_worker.submit(self.analysis_job_id,idx,idx/max(self.fps,1),disp,self.det_conf_value,self.kpt_conf_value,self.active_arena_crop())
     def on_live_inference_result(self,jid,idx,t,disp,kxy,kcf,bc):
         if jid!=self.analysis_job_id:return
         self.analysis_job_active=False;out=self.draw_analysis_overlay(disp,idx,t,kxy,kcf,bc);self.preview.set_frame(out);self.preview.set_recording(self.recording_active,self.recording_frame_count/max(self.fps,1));self.update_info_labels()
@@ -3975,6 +3997,7 @@ class MainWindow(QWidget):
         if not out:return
         base=os.path.splitext(os.path.basename(self.video_path))[0];self._save_zone_reference_for_output(out,base);params={"video_path":self.video_path,"model_path":self.model_path,"imgsz":int(self.imgsz_combo.currentData()),"start_frame":self.timeline.left_value,"end_frame":self.timeline.right_value,"confirmed_roi":self.confirmed_roi,"det_conf":self.det_conf_value,"kpt_conf":self.kpt_conf_value,"smoothing":self.chk_smoothing.isChecked(),"show_points":self.chk_points.isChecked(),"show_skeleton":self.chk_skeleton.isChecked(),"show_labels":self.chk_labels.isChecked(),"show_traj":self.chk_traj.isChecked(),"show_heading":self.chk_heading.isChecked(),"export_raw":self.chk_export_raw.isChecked(),"export_annotated":self.chk_export_annotated.isChecked(),"export_csv":self.chk_export_csv.isChecked(),"zones":self.current_analysis_zones(),"show_zones":self.chk_show_zones.isChecked(),"standing_settings":self.get_standing_settings(),"raw_output_path":os.path.join(out,f"{base}_ROIVIDEO.mp4"),"annotated_output_path":os.path.join(out,f"{base}_ANNOTATIONVIDEO.mp4"),"csv_output_path":os.path.join(out,f"{base}_CSV.csv")}
         params["grid_calibration"] = getattr(self, "grid_calibration", None)
+        params["arena_crop"] = self.active_arena_crop()
         self.pause_playback_only();self.export_worker=BatchExportWorker(params);self.export_worker.progressChanged.connect(self.progress.setValue);self.export_worker.statusChanged.connect(self.log);self.export_worker.doneSignal.connect(self.on_export_done);self.export_worker.errorSignal.connect(self.on_export_error);self.set_export_busy(True);self.export_worker.start()
     def start_recording_session(self,out):
         os.makedirs(out,exist_ok=True);self.recording_started_dir=out;self.recording_export_raw=self.chk_export_raw.isChecked();self.recording_export_annotated=self.chk_export_annotated.isChecked();self.recording_export_csv=self.chk_export_csv.isChecked();self.recording_imgsz=int(self.imgsz_combo.currentData());self.recording_frame_count=0;self.recording_csv_rows=[];self.recording_zones=self.current_analysis_zones();self.recording_standing_settings=self.get_standing_settings();self.state.reset();self._save_zone_reference_for_output(out,"webcam_capture",self.last_live_frame);roi=self.confirmed_roi or tuple(self.preview.crop);x1,y1,x2,y2=roi;cw,ch=x2-x1,y2-y1;ow,oh=cw,ch;self.recording_raw_path=os.path.join(out,"webcam_capture_ROIVIDEO.mp4");self.recording_ann_path=os.path.join(out,"webcam_capture_ANNOTATIONVIDEO.mp4");self.recording_csv_path=os.path.join(out,"webcam_capture_CSV.csv")

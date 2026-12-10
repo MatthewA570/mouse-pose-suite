@@ -16,7 +16,7 @@ def ordered(points):
     return np.roll(p, -int(np.argmin(p.sum(axis=1))), axis=0)
 
 
-def background(video, with_segments=False):
+def background(video, with_segments=False, *, with_preview=False):
     cap = cv2.VideoCapture(str(video))
     try:
         w, h, n = [int(cap.get(x)) for x in (3, 4, 7)]
@@ -33,7 +33,10 @@ def background(video, with_segments=False):
             raise ValueError('No readable frames.')
         median = np.median(frames, axis=0).astype(np.uint8)
         if with_segments:
-            segments = [np.median(part, axis=0).astype(np.uint8) for part in np.array_split(np.asarray(frames), 3) if len(part)]
+            parts = [part for part in np.array_split(np.asarray(frames), 3) if len(part)]
+            segments = [np.median(part, axis=0).astype(np.uint8) for part in parts]
+            if with_preview:
+                return median, (w, h), segments, [part[len(part)//2].copy() for part in parts]
             return median, (w, h), segments
         return median, (w, h)
     finally:
@@ -141,6 +144,68 @@ class Calibration:
             cv2.polylines(frame, [poly.astype(np.int32)], True, (70,220,80), 2)
             cv2.putText(frame, name, tuple(poly[0].astype(int)), cv2.FONT_HERSHEY_SIMPLEX, .6, (70,220,80), 2)
         return frame
+
+
+class ArenaCrop:
+    def __init__(self, calibration, padding_percent=10):
+        if not 0 <= padding_percent <= 50:
+            raise ValueError('Crop padding must be between 0 and 50 percent.')
+        if cv2.contourArea(calibration.corners, oriented=True) <= 0:
+            raise ValueError('Place arena corners clockwise, starting at the top left.')
+        self.padding_percent = padding_percent
+        edges = np.linalg.norm(calibration.corners - np.roll(calibration.corners, -1, axis=0), axis=1)
+        aspect = np.array([calibration.width, calibration.height])
+        # Match the longest observed arena edge without upscaling the whole recording.
+        inner = aspect / aspect.max() * edges.max()
+        margin = inner * padding_percent / 100
+        self.size = tuple(max(2, int(np.ceil(length)) + 1) for length in inner + 2 * margin)
+        transform = np.array([[inner[0]/calibration.width, 0, margin[0]],
+                              [0, inner[1]/calibration.height, margin[1]], [0, 0, 1]])
+        self.matrix = transform @ calibration.matrix
+        _, self.inverse = cv2.invert(self.matrix)
+        w, h = self.size
+        denominators = np.array([[0, 0, 1], [w-1, 0, 1], [w-1, h-1, 1], [0, h-1, 1]]) @ self.inverse[2]
+        if np.min(denominators) * np.max(denominators) <= 0:
+            raise ValueError('Crop extends beyond the perspective transform. Review the corners or reduce padding.')
+
+    def apply(self, frame):
+        return cv2.warpPerspective(frame, self.matrix, self.size, borderValue=(114, 114, 114))
+
+    def to_source(self, points):
+        points = np.asarray(points, dtype=np.float32)
+        if not points.size:
+            return points
+        return cv2.perspectiveTransform(points.reshape(-1, 1, 2), self.inverse).reshape(points.shape)
+
+
+def check_crop_stability(segments, reference=None):
+    """Compare segment medians. A manual crop can tolerate ambiguous detections."""
+    candidates = [] if reference is None else [reference]
+    for segment in segments:
+        try:
+            candidate = detect(segment)
+        except ValueError:
+            if reference is not None:
+                raise
+            continue
+        limit = .02 * np.linalg.norm(segment.shape[1::-1])
+        # A near-diagonal tabletop may have two equally plausible first corners.
+        if any(min(np.max(np.linalg.norm(np.roll(candidate, shift, axis=0) - previous, axis=1))
+                   for shift in range(4)) > limit for previous in candidates):
+            raise ValueError('Arena boundary changes across the recording. Split the video at camera moves.')
+        candidates.append(candidate)
+
+
+def crop_calibration_for_video(video, approved=None):
+    frame, size, segments = background(video, with_segments=True)
+    if approved and approved.get('approved_source') == source_signature(video):
+        check_crop_stability(segments)
+        return Calibration(approved).scaled(size)
+    corners = detect(frame)
+    check_crop_stability(segments, corners)
+    return Calibration(dict(version=1, preset='lab', image_size=list(size),
+                            corners=(corners * (np.asarray(size) / frame.shape[1::-1])).tolist(),
+                            width_cm=LAB_SIDE_CM, height_cm=LAB_SIDE_CM, border_cm=10))
 
 
 def validate_video(calibration, video):

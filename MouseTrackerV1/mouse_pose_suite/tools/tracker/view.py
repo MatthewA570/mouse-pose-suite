@@ -8,6 +8,7 @@ the Export group.  Zone V2 behavior lives in legacy.py.
 from __future__ import annotations
 from pathlib import Path
 from PyQt5.QtWidgets import QCheckBox, QDoubleSpinBox, QGroupBox, QLabel, QPushButton, QWidget
+from ...common.arena import ArenaCrop, Calibration
 from ...common.cheatsheet import TRACKER_SHORTCUTS
 from .legacy import MainWindow as LegacyMainWindow
 
@@ -16,6 +17,7 @@ class TrackerView(LegacyMainWindow):
         self.ctx = ctx
         self.arena_calibration = None
         self.grid_calibration = None
+        self.arena_crop = None
         super().__init__()
         if parent is not None:
             self.setParent(parent)
@@ -76,6 +78,7 @@ class TrackerView(LegacyMainWindow):
 
     def clear_arena_grid(self):
         self.arena_calibration = self.grid_calibration = None
+        self.arena_crop = None
         self.show_arena_grid.setChecked(False)
         self.show_arena_grid.setEnabled(False)
         self.grid_spacing.setEnabled(False)
@@ -142,20 +145,22 @@ class TrackerView(LegacyMainWindow):
 
     def setup_arena(self):
         from ...common.arena_dialog import ArenaDialog
-        from ...common.arena import Calibration
         from ..zone_csv.view import zone_from_dict
         import json
         if self.cap is None or self.source_mode != 'video':
             self.show_error('Load a video before setting up the arena grid.')
             return
-        dialog = ArenaDialog(self, self.video_path, getattr(self, 'arena_calibration', None))
+        dialog = ArenaDialog(self, self.video_path, self.arena_calibration, fixed_video=True)
         if dialog.exec_():
             try:
                 cal = Calibration(dialog.calibration).scaled((self.frame_w, self.frame_h))
+                padding = cal.data.get('crop_padding')
+                crop = ArenaCrop(cal, padding) if padding is not None else None
             except ValueError as exc:
                 self.show_error(str(exc))
                 return
             self.arena_calibration = dialog.calibration
+            self.arena_crop = crop
             if self.cap is not None:
                 self.reset_full_roi()
                 self.preview.zones = [zone_from_dict(z) for z in json.loads(cal.layout())['zones']]
@@ -167,6 +172,8 @@ class TrackerView(LegacyMainWindow):
                 self.update_arena_grid()
                 self.preview.update()
                 self.log('Arena zones applied. Save the calibration in Arena Setup for Batch Predict physical measurements.')
+                if crop is not None:
+                    self.log(f'Arena inference crop enabled with {padding:g}% padding per side. Applying a manual ROI overrides it.')
 
     def log(self, text):
         try:

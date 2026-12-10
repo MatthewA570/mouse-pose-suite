@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QGridLayout, QGroupBox, QHBoxLayout,
+    QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout, QGroupBox, QHBoxLayout,
     QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea,
     QVBoxLayout, QWidget,
 )
@@ -83,6 +83,21 @@ class BatchPredictView(QWidget):
         arena_layout = QVBoxLayout(arena_box)
         self.arena_enabled = QCheckBox('Enable Arena Analysis')
         arena_layout.addWidget(self.arena_enabled)
+        crop_row = QHBoxLayout()
+        self.crop_enabled = QCheckBox('Auto-crop and straighten for prediction')
+        self.crop_padding = QDoubleSpinBox()
+        self.crop_padding.setRange(0, 50)
+        self.crop_padding.setDecimals(1)
+        self.crop_padding.setValue(10)
+        self.crop_padding.setSuffix('%')
+        self.crop_padding.setEnabled(False)
+        self.crop_enabled.toggled.connect(self.crop_padding.setEnabled)
+        padding_label = QLabel('Padding per side')
+        padding_label.setBuddy(self.crop_padding)
+        crop_row.addWidget(self.crop_enabled)
+        crop_row.addWidget(padding_label)
+        crop_row.addWidget(self.crop_padding)
+        arena_layout.addLayout(crop_row)
         self.arena_label = QLabel('No calibration selected. Use one approved layout per camera setup.')
         arena_layout.addWidget(self.arena_label)
         button = QPushButton('Set Up / Load Arena')
@@ -306,6 +321,8 @@ class BatchPredictView(QWidget):
             export_annotated=self.p_export_annotated.isChecked(),
             export_raw=self.p_export_raw.isChecked(),
             arena_calibration=self.arena_calibration if self.arena_enabled.isChecked() else None,
+            crop_padding=self.crop_padding.value() if self.crop_enabled.isChecked() else None,
+            approved_crop=self.arena_calibration if self.crop_enabled.isChecked() else None,
             imgsz=int(self.p_imgsz.currentData()),
         )
         self._zone_pairs = []
@@ -327,38 +344,50 @@ class BatchPredictView(QWidget):
         self.p_stop.setEnabled(True)
         self.worker.start()
 
-    def setup_arena(self):
+    def arena_dialog(self, video, *, review=False):
         from ...common.arena_dialog import ArenaDialog
+        dialog = ArenaDialog(self, video, None if review else self.arena_calibration, fixed_video=review)
+        dialog.crop_enabled.setChecked(self.crop_enabled.isChecked())
+        dialog.crop_padding.setValue(self.crop_padding.value())
+        return dialog
+
+    def accept_arena(self, calibration):
+        self.arena_calibration = calibration
+        padding = calibration.get('crop_padding')
+        if padding is None and not self.crop_enabled.isChecked():
+            self.arena_enabled.setChecked(True)
+        self.crop_enabled.setChecked(padding is not None)
+        if padding is not None:
+            self.crop_padding.setValue(padding)
+
+    def setup_arena(self):
         src = Path(self.p_src.edit.text().strip())
         videos = video_files(str(src)) if src.is_dir() else ([str(src)] if src.is_file() else [])
-        dialog = ArenaDialog(self, videos[0] if videos else '', self.arena_calibration)
+        dialog = self.arena_dialog(videos[0] if videos else '')
         if dialog.exec_():
-            self.arena_calibration = dialog.calibration
+            self.accept_arena(dialog.calibration)
             c = self.arena_calibration
             self.arena_label.setText(f"Approved: {c['width_cm']:g} × {c['height_cm']:g} cm; border {c['border_cm']:g} cm")
-            self.arena_enabled.setChecked(True)
 
     def review_arena(self):
         import csv
         from PyQt5.QtWidgets import QInputDialog
-        from ...common.arena_dialog import ArenaDialog
         output = self.p_out.edit.text().strip()
         if not output:
             QMessageBox.information(self, 'Arena review', 'Choose the output folder first.')
             return
         path = Path(output) / 'arena_batch_summary.csv'
         if not path.is_file():
-            QMessageBox.information(self, 'Arena review', 'Run an arena batch first.'); return
+            QMessageBox.information(self, 'Arena review', 'Run a batch with arena analysis or auto-crop first.'); return
         with path.open() as f:
             videos = [r['video'] for r in csv.DictReader(f) if r.get('status') == 'Needs arena review']
         if not videos:
             QMessageBox.information(self, 'Arena review', 'No flagged videos.'); return
         video, ok = QInputDialog.getItem(self, 'Arena review', 'Select a video to correct and rerun:', videos, 0, False)
         if ok:
-            dialog = ArenaDialog(self, video)
+            dialog = self.arena_dialog(video, review=True)
             if dialog.exec_():
-                self.arena_calibration = dialog.calibration
-                self.arena_enabled.setChecked(True)
+                self.accept_arena(dialog.calibration)
                 self.arena_label.setText('Corrected calibration — single-video rerun ready')
                 self.p_mode.setCurrentIndex(1)
                 self.p_src.edit.setText(video)

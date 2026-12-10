@@ -58,8 +58,8 @@ def test_tracker_grid_display_and_source_changes(tmp_path, monkeypatch):
     for _ in range(3): writer.write(np.zeros((150,200,3),np.uint8))
     writer.release()
     monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *args: (str(video), ''))
-    monkeypatch.setattr(arena_dialog, 'ArenaDialog', lambda *args: SimpleNamespace(
-        calibration=calibration().data, exec_=lambda: 1))
+    monkeypatch.setattr(arena_dialog, 'ArenaDialog', lambda *args, **kwargs: SimpleNamespace(
+        calibration=dict(calibration().data, crop_padding=10), exec_=lambda: 1))
     view = TrackerView(SimpleNamespace(log_line=lambda *args: None))
     def assert_grid_at(x, y):
         image = view.preview.grab().toImage()
@@ -72,6 +72,7 @@ def test_tracker_grid_display_and_source_changes(tmp_path, monkeypatch):
         assert not view.show_arena_grid.isEnabled()
         view.open_video()
         view.setup_arena()
+        assert view.active_arena_crop().padding_percent == 10
         assert view.show_arena_grid.isChecked()
         assert view.grid_spacing.value() == 5
         original = view.preview.arena_grid_segments.copy()
@@ -83,6 +84,7 @@ def test_tracker_grid_display_and_source_changes(tmp_path, monkeypatch):
         np.testing.assert_array_equal(view.preview.frame_bgr, frame)
         view.preview.crop = [40,30,160,120]
         view.apply_roi()
+        assert view.active_arena_crop() is None
         assert view.preview.arena_grid_offset == (40,30)
         assert view.preview.frame_bgr.shape[:2] == (90,120)
         np.testing.assert_array_equal(view.preview.arena_grid_segments, original)
@@ -90,6 +92,7 @@ def test_tracker_grid_display_and_source_changes(tmp_path, monkeypatch):
         view.preview.resize(1100,700)
         assert_grid_at(60-40,60-30)
         view.reset_full_roi()
+        assert view.active_arena_crop() is not None
         assert view.preview.arena_grid_offset == (0,0)
         view.show_arena_grid.setChecked(False)
         assert not len(view.preview.arena_grid_segments)
@@ -261,7 +264,8 @@ def test_gui_editor_preview():
     dialog.close()
 
 
-def test_batch_flags_and_preserves_other_results(tmp_path, monkeypatch):
+@pytest.mark.parametrize('crop_only', [False, True])
+def test_batch_flags_and_preserves_other_results(tmp_path, monkeypatch, crop_only):
     import mouse_pose_suite.tools.batch_predict.workers as workers
     import mouse_pose_suite.common.arena as arena
     from mouse_pose_suite.common.arena import write_summary
@@ -272,12 +276,17 @@ def test_batch_flags_and_preserves_other_results(tmp_path, monkeypatch):
         if path == str(bad): raise ValueError('Shifted arena')
         return cal, None
     monkeypatch.setattr(arena,'validate_video',validate)
+    monkeypatch.setattr(arena, 'crop_calibration_for_video', lambda path, _: validate(calibration(), path)[0])
     monkeypatch.setattr(workers,'discover_runtime_devices',lambda:([dict(kind='cpu')],{}))
     write_summary(tmp_path/'arena_batch_summary.csv',[dict(video='prior.mp4',status='Completed')])
-    cfg = workers.PredictConfig('model.pt',[str(good),str(bad)],str(tmp_path),arena_calibration=calibration().data)
+    options = dict(crop_padding=10) if crop_only else dict(arena_calibration=calibration().data)
+    cfg = workers.PredictConfig('model.pt', [str(good), str(bad)], str(tmp_path), **options)
     worker = workers.PredictWorker(cfg)
     def process(videos, *args):
         assert videos == [str(good)]
+        if crop_only:
+            assert worker._crop_by_video == {str(good): calibration().data}
+            assert not worker._arena_by_video
         worker._arena_rows.append(dict(video=str(good),status='Completed',center_sec=1))
         return {str(good)},[],10,[{}]
     monkeypatch.setattr(worker,'_run_whole_video_mode',process)
@@ -292,6 +301,24 @@ def test_batch_flags_and_preserves_other_results(tmp_path, monkeypatch):
     with (tmp_path/'arena_batch_summary.csv').open() as f: rows = {r['video']:r for r in csv.DictReader(f)}
     assert rows[str(good)]['status'] == 'Invalidated'
     assert rows['prior.mp4']['status'] == 'Completed'
+
+
+def test_batch_arena_dialog_round_trips_crop_settings():
+    from PyQt5.QtWidgets import QApplication
+    from mouse_pose_suite.tools.batch_predict.view import BatchPredictView
+
+    app = QApplication.instance() or QApplication([])
+    view = BatchPredictView(None)
+    view.crop_enabled.setChecked(True)
+    view.crop_padding.setValue(15)
+    view.arena_calibration = calibration().data
+    dialog = view.arena_dialog('')
+    assert dialog.crop_enabled.isChecked()
+    assert dialog.crop_padding.value() == 15
+    dialog.crop_enabled.setChecked(False)
+    view.accept_arena(dialog.current().data)
+    assert not view.crop_enabled.isChecked()
+    assert not view.arena_enabled.isChecked()
 
 
 def test_failed_plain_run_does_not_invalidate_arena_results(tmp_path, monkeypatch):
@@ -411,3 +438,84 @@ def test_saved_lab_calibration_keeps_original_dimensions(monkeypatch):
     dialog.preset.setCurrentIndex(0)
     assert all(s.value() == 91 for s in dialog.spins[:2])
     dialog.close()
+
+
+def test_crop_rectifies_corners_and_restores_points():
+    from mouse_pose_suite.common.arena import ArenaCrop
+
+    corners = [[35, 24], [165, 40], [172, 116], [20, 130]]
+    cal = Calibration(dict(calibration().data, corners=corners))
+    crop = ArenaCrop(cal, 10)
+    frame = np.full((150, 200, 3), 220, np.uint8)
+    cv2.fillConvexPoly(frame, np.int32(corners), (20, 20, 20))
+    image = crop.apply(frame)
+    assert image.shape[1::-1] == crop.size
+    w, h = crop.size
+    edge = np.linalg.norm(np.subtract(corners[2], corners[3]))
+    right, bottom = edge, edge * .75
+    expected = np.float32([[right*.1, bottom*.1], [right*1.1, bottom*.1],
+                           [right*1.1, bottom*1.1], [right*.1, bottom*1.1]])
+    np.testing.assert_allclose(crop.to_source(expected), corners, atol=1)
+    assert image[h//2, w//2, 0] == 20
+    assert image[h//2, 0, 0] == 220
+    assert crop.to_source(np.empty((0, 7, 2))).shape == (0, 7, 2)
+
+
+def test_batch_crop_maps_csv_and_json_back_to_video(tmp_path):
+    from mouse_pose_suite.common.arena import ArenaCrop
+    from multi_gpu_worker import _process_video
+
+    video = tmp_path / 'crop.avi'
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*'MJPG'), 10, (200, 150))
+    writer.write(np.zeros((150, 200, 3), np.uint8))
+    writer.release()
+    cal = Calibration(dict(calibration().data, corners=[[35, 24], [165, 40], [172, 116], [20, 130]]))
+    crop = ArenaCrop(cal, 10)
+    x, y = np.array(crop.size) / 2
+
+    class Model:
+        def predict(self, frames, **kwargs):
+            assert frames[0].shape[1::-1] == crop.size
+            data = result([x, y])
+            data.boxes.xyxy = Tensor([[x-3, y-3, x+3, y+3]])
+            return [data for _ in frames]
+
+    task = dict(video=str(video), output_dir=str(tmp_path), model_path='fake', export_csv=True,
+                export_json=True, export_annotated=False, export_raw=False,
+                crop_calibration=cal.data, crop_padding=10)
+    _process_video(Model(), None, dict(device='cpu', name='CPU', kind='cpu'), task,
+                   queue.Queue(), 0, threading.Event(), dict(batch=2, max_batch=2))
+    expected = crop.to_source([[x, y]])[0]
+    with (tmp_path / 'crop_CSV.csv').open(encoding='utf-8-sig') as f:
+        row = next(csv.DictReader(f))
+    np.testing.assert_allclose([float(row['center_x']), float(row['center_y'])], expected, atol=1e-4)
+    data = json.loads(next(tmp_path.glob('*.json')).read_text())
+    detection = data['frames'][0]['detections'][0]
+    np.testing.assert_allclose(detection['keypoints_xyc'][0][:2], expected, atol=1e-4)
+    assert data['arena_crop']['padding_percent'] == 10
+
+
+def test_auto_crop_flags_camera_movement(tmp_path):
+    from mouse_pose_suite.common.arena import crop_calibration_for_video, source_signature
+
+    video = tmp_path / 'moving.avi'
+    polygons = (np.int32([[36, 21], [156, 34], [148, 122], [26, 113]]),
+                np.int32([[58, 21], [178, 34], [170, 122], [48, 113]]))
+    for moving in (False, True):
+        writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*'MJPG'), 10, (200, 150))
+        assert writer.isOpened()
+        for i in range(30):
+            frame = np.full((150, 200, 3), 220, np.uint8)
+            cv2.fillConvexPoly(frame, polygons[int(moving and i >= 15)], (20, 20, 20))
+            writer.write(frame)
+        writer.release()
+        if not moving:
+            cal = crop_calibration_for_video(video)
+            np.testing.assert_allclose(cal.corners, polygons[0], atol=4)
+            assert cal.width == cal.height
+        else:
+            with pytest.raises(ValueError, match='boundary changes'):
+                crop_calibration_for_video(video)
+            approved = dict(cal.data, approved_source=source_signature(video))
+            with pytest.raises(ValueError, match='boundary changes'):
+                crop_calibration_for_video(video, approved)
