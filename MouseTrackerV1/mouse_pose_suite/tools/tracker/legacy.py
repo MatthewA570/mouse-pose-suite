@@ -40,6 +40,8 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
+from ...common.pose_csv import KPT_CSV_HEADER, keypoint_csv_values
+
 PYQT_VER = 5
 try:
     from PyQt5.QtCore import Qt, QTimer, QRectF, QPointF, pyqtSignal, QThread
@@ -2149,6 +2151,7 @@ class BatchExportWorker(QThread):
                         row.extend([done, zone_layout if done == 0 else ""])
                         if zone_calibration:
                             row.append(zone_calibration if done == 0 else "")
+                        row.extend(keypoint_csv_values(kxy, kcf))
                         rows.append(row)
                 raw=crop
                 if raw_writer is not None:raw_writer.write(raw)
@@ -2176,6 +2179,7 @@ class BatchExportWorker(QThread):
                 header.extend(["clip_frame_idx", "zone_layout"])
                 if zone_calibration:
                     header.append("zone_calibration")
+                header.extend(KPT_CSV_HEADER)
                 w.writerow(header);w.writerows(rows)
         self.progressChanged.emit(100);self.doneSignal.emit("\n".join(["Export completed:"]+outputs))
 
@@ -3986,6 +3990,7 @@ class MainWindow(QWidget):
                 row=[r.frame_idx,r.time_sec,fmt_time(r.time_sec),int(math.floor(r.time_sec)),r.detected,r.center_x,r.center_y,r.heading_deg,r.speed_px_s,r.box_conf]
                 if self.recording_zones:row.append(classify_point_zone((r.center_x,r.center_y),self.recording_zones) if r.detected else DEFAULT_ZONE_MISSING)
                 if self.recording_standing_settings.get("enabled",False):row += [r.nose_neck_dist_px,r.neck_pelvis_dist_px,r.pelvis_tail_dist_px,r.max_bend_angle_deg,r.standing_score,r.standing_probability_percent,r.standing,r.posture]
+                row.extend(keypoint_csv_values(kxy, kcf))
                 self.recording_csv_rows.append(row)
         raw=crop
         if self.recording_raw_writer is not None:self.recording_raw_writer.write(raw)
@@ -4002,6 +4007,7 @@ class MainWindow(QWidget):
                 w=csv.writer(f);h=["frame_idx","time_sec","time_label","second_idx","detected","center_x","center_y","heading_deg","speed_px_s","box_conf"]
                 if self.recording_zones:h.append("zone")
                 if self.recording_standing_settings.get("enabled",False):h += ["nose_neck_dist_px","neck_pelvis_dist_px","pelvis_tail_dist_px","max_bend_angle_deg","standing_score","standing_probability_percent","standing","posture"]
+                h.extend(KPT_CSV_HEADER)
                 w.writerow(h);w.writerows(self.recording_csv_rows)
         self.recording_active=False;self.preview.set_recording(False,0);self.recording_export_raw=self.recording_export_annotated=self.recording_export_csv=False;self.recording_csv_rows=[];self.recording_zones=[];self.recording_frame_count=0;self.set_export_busy(False)
     def cancel_export(self):

@@ -33,6 +33,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 from mouse_pose_suite.common.arena import Calibration, Measurements, write_summary
+from mouse_pose_suite.common.pose_csv import KPT_CSV_HEADER, keypoint_csv_values
 
 
 DEFAULT_IMGSZ = 1280
@@ -65,11 +66,6 @@ CENTER_IDXS = (3, 4, 5, 6)
 BASE_CSV_HEADER = [
     "frame_idx", "time_sec", "time_label", "second_idx", "detected",
     "center_x", "center_y", "heading_deg", "speed_px_s", "box_conf", "zone",
-]
-KPT_CSV_HEADER = [
-    name
-    for i in range(len(LABELS))
-    for name in (f"kp{i}_x", f"kp{i}_y", f"kp{i}_conf")
 ]
 CSV_HEADER = BASE_CSV_HEADER + KPT_CSV_HEADER
 
@@ -531,18 +527,6 @@ class _AsyncVideoWriter:
             raise self.error
 
 
-def _kp_csv_values(kxy, kcf):
-    out = []
-    for j in range(len(LABELS)):
-        if kxy is not None and j < len(kxy):
-            x, y = float(kxy[j][0]), float(kxy[j][1])
-            c = float(kcf[j]) if kcf is not None and j < len(kcf) else 1.0
-            out.extend([x, y, c])
-        else:
-            out.extend([float("nan"), float("nan"), float("nan")])
-    return out
-
-
 def _output_paths(output_dir: str, video_path: str):
     stem = Path(video_path).stem
     root = Path(output_dir)
@@ -845,7 +829,7 @@ def _process_video(
                             float(state.speed),
                             float(box_conf),
                             metric[4] if metric else ("Missing" if not detected else ""),
-                            *_kp_csv_values(kxy, kcf),
+                            *keypoint_csv_values(kxy, kcf),
                             *([*metric[:4], arena_layout if idx == 0 else '', json.dumps(arena.data) if idx == 0 else ''] if arena else []),
                         ]
                     )

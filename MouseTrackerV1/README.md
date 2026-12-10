@@ -62,7 +62,7 @@ Mouse Pose Suite is a local Python desktop application for analyzing mouse pose 
 
 | Tool | Implemented purpose | Main inputs | Main outputs |
 |---|---|---|---|
-| Tracker | Video/webcam preview, ROI cropping, single-mouse pose analysis, zones, range export and webcam recording | Video or camera 0; compatible YOLO pose weights | Raw/annotated MP4, summary CSV, zone preview PNG |
+| Tracker | Video/webcam preview, ROI cropping, single-mouse pose analysis, zones, range export and webcam recording | Video or camera 0; compatible YOLO pose weights | Raw/annotated MP4, per-frame pose CSV, zone preview PNG |
 | Batch Predict | Automatic whole-video prediction across one or more accelerators | Video folder or individual video; model file | Optional predictions JSON, CSV, annotated MP4, raw video; calibrated arena results |
 | Edit Analysis Zones | Add/edit zone assignments without rerunning the model | Matching video and center-coordinate CSV | Updated CSV with embedded layout; preview PNG |
 | Label Editor | Correct image-based mouse keypoints | Project containing frames and annotations | Updated `annotations.json` |
@@ -230,6 +230,7 @@ Select any combination of **Export Raw ROI Video**, **Export Annotated ROI Video
 - If zones exist, starting export also attempts `<stem>_ZONES_PREVIEW.png` from the current frame.
 - Encoded output uses the source FPS and crop dimensions. No audio track is copied by this export path.
 - CSV frame indices/timestamps retain original source-frame numbering, even when exporting a subrange.
+- CSV includes per-frame x/y coordinates and confidence for all nine keypoints, using the same column names as Batch Predict.
 - **Cancel Export** can leave partial videos. CSV rows are accumulated and written only after the loop completes; cancellation returns before that write. The UI completion handler can still show 100% with an “Export canceled” message, so read the message.
 
 Existing output names are reused without a versioned naming scheme. Export to separate folders when preserving earlier results.
@@ -334,7 +335,7 @@ Open **Edit Analysis Zones** directly, even after restarting the app. Under **Op
 
 Matching is case-insensitive after repeatedly stripping known suffixes: `_ANNOTATIONVIDEO`, `_annotated`, `_ROIVIDEO`, `_SOURCE`, `_CSV`, `_PREDICTIONS`, `_prediction`, `_predictions`. In folders, raw ROI video is preferred over original video, then annotated video. For duplicate canonical CSV names, the first sorted path wins. Explicit single-file inputs are paired regardless of filename, allowing saved zone configurations to be reopened with their original raw video.
 
-Select a matched pair, then use play/pause, the slider or frame buttons. CSV overlays can show center, trajectory, heading and status. Pose reconstruction requires all nine `kp0`–`kp8` x/y/conf column triplets. Tracker's summary CSV lacks those columns, so its overlay is more limited. Annotated input may already contain burned-in overlays; prefer matching raw output.
+Select a matched pair, then use play/pause, the slider or frame buttons. CSV overlays can show center, trajectory, heading and status. Pose reconstruction requires all nine `kp0`–`kp8` x/y/conf column triplets. Current Tracker and Batch Predict exports include these columns. Annotated input may already contain burned-in overlays; prefer matching raw output.
 
 Video frames and CSV coordinates must share the same size, origin and numbering. The viewer indexes rows by `clip_frame_idx` when available, otherwise by `frame_idx` (or row sequence if unavailable). New Tracker video exports include `clip_frame_idx`, starting at zero, while retaining source frame indices and timestamps. Older trimmed exports without this column can still have misaligned previews; zone reassignment operates on stored row coordinates.
 
@@ -555,7 +556,7 @@ Tracker exports a UTF-8-with-BOM table with one row per analyzed frame:
 | `box_conf` | Selected detection confidence |
 | `zone` | Tracker includes this only when zones exist; Batch always includes it |
 
-Batch adds 27 columns: `kp0_x`, `kp0_y`, `kp0_conf` through `kp8_x`, `kp8_y`, `kp8_conf`. Absent points are NaN. Keypoint confidence is distinct from `box_conf`; low-confidence raw keypoint coordinates may still be present in output. Without Arena Analysis, before zone assignment Batch uses an empty zone string on detected rows and `Missing` on undetected rows. Arena Analysis instead writes `Center`, `Periphery` or `Missing` directly.
+Tracker and Batch Predict include 27 keypoint columns, from `kp0_x`, `kp0_y`, `kp0_conf` through `kp8_x`, `kp8_y`, `kp8_conf`. Absent points are NaN. Tracker writes pixels relative to the analyzed crop, and Batch Predict writes whole-frame pixels. Keypoint confidence is distinct from `box_conf`. Low-confidence raw keypoint coordinates may still be present in output. Without Arena Analysis, before zone assignment Batch uses an empty zone string on detected rows and `Missing` on undetected rows. Arena Analysis instead writes `Center`, `Periphery` or `Missing` directly.
 
 Do not treat a finite center as proof of a current detection: smoothing can retain the previous center on missing frames. Check `detected` and point confidence.
 
