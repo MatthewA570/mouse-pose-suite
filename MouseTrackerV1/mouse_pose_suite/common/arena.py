@@ -188,7 +188,7 @@ class ArenaCrop:
 
 
 def check_crop_stability(segments, reference=None, expected=None):
-    """Compare segment medians. A manual crop can tolerate ambiguous detections."""
+    """Reject widespread shifts and recover a single partly obscured corner."""
     candidates = [] if reference is None else [reference]
     for segment in segments:
         try:
@@ -198,11 +198,25 @@ def check_crop_stability(segments, reference=None, expected=None):
                 raise
             continue
         limit = .02 * np.linalg.norm(segment.shape[1::-1])
-        # A near-diagonal tabletop may have two equally plausible first corners.
-        if any(min(np.max(np.linalg.norm(np.roll(candidate, shift, axis=0) - previous, axis=1))
-                   for shift in range(4)) > limit for previous in candidates):
-            raise ValueError('Arena boundary changes across the recording. Split the video at camera moves.')
+        if candidates:
+            # The first corner can differ between detections of a rotated tabletop.
+            candidate = min((np.roll(candidate, shift, axis=0) for shift in range(4)),
+                            key=lambda points: np.linalg.norm(points - candidates[0]))
+        for previous in candidates:
+            offsets = np.linalg.norm(candidate - previous, axis=1)
+            if np.count_nonzero(offsets > limit) > 1 or offsets.max() > 3 * limit:
+                raise ValueError('Arena boundary changes across the recording. Split the video at camera moves.')
         candidates.append(candidate)
+    if reference is None or len(candidates) == 1:
+        return reference
+    points = np.asarray(candidates)
+    corners = np.median(points, axis=0)
+    spread = np.linalg.norm(points - corners, axis=2).max(axis=0)
+    # Clipped corners move inward. Keep the farthest observation where estimates disagree.
+    for index in np.flatnonzero(spread > .01 * np.linalg.norm(segments[0].shape[1::-1])):
+        observations = points[:, index]
+        corners[index] = observations[np.argmax(np.linalg.norm(observations - corners.mean(axis=0), axis=1))]
+    return corners
 
 
 def crop_calibration_for_video(video, approved=None, samples=None):
@@ -213,8 +227,7 @@ def crop_calibration_for_video(video, approved=None, samples=None):
     expected = None
     if approved and approved.get('fixed_camera'):
         expected = Calibration(approved).scaled(size).corners * np.float32(np.asarray(frame.shape[1::-1]) / size)
-    corners = detect(frame, expected)
-    check_crop_stability(segments, corners, expected)
+    corners = check_crop_stability(segments, detect(frame, expected), expected)
     dimensions = approved or dict(preset='lab', width_cm=LAB_SIDE_CM, height_cm=LAB_SIDE_CM, border_cm=10)
     return Calibration(dict(version=1, preset=dimensions.get('preset'), image_size=list(size),
                             corners=(corners * (np.asarray(size) / frame.shape[1::-1])).tolist(),

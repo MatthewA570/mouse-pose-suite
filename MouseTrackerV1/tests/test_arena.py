@@ -602,3 +602,20 @@ def test_tracker_one_click_crop_and_manual_fallback(tmp_path, monkeypatch):
     finally:
         view.cleanup()
         view.close()
+
+
+def test_crop_ignores_one_obscured_corner_but_rejects_camera_shift(tmp_path):
+    from mouse_pose_suite.common.arena import crop_calibration_for_video
+
+    corners = np.int32([[40, 40], [360, 40], [360, 360], [40, 360]])
+    clear = np.full((400, 400, 3), 220, np.uint8)
+    cv2.fillConvexPoly(clear, corners, (20, 20, 20))
+    obscured = clear.copy()
+    cv2.fillConvexPoly(obscured, np.int32([[335, 40], [360, 40], [360, 50]]), (220, 220, 220))
+    video = tmp_path / 'samples.mp4'
+    crop = crop_calibration_for_video(video, samples=(obscured, (400, 400), [clear, obscured, clear]))
+    np.testing.assert_allclose(crop.corners, corners, atol=3)
+
+    moved = np.roll(clear, 20, axis=1)
+    with pytest.raises(ValueError, match='boundary changes'):
+        crop_calibration_for_video(video, samples=(clear, (400, 400), [clear, moved, moved]))
