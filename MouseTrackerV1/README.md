@@ -40,7 +40,15 @@ For high-resolution source frames or crops, 1280 reduces the downscaling of smal
 
 The region-of-interest (ROI) workflow lets analysis focus on a selected part of the video. Resize or move the preview rectangle, click **Apply ROI**, then start analysis. The crop is applied **before inference**, so the model analyzes the selected region rather than analyzing the full frame and hiding the outside area afterward. Tracker preview and exports use the cropped frame; exported video retains the crop's pixel dimensions.
 
-Pose and center coordinates in Tracker CSV are relative to the crop's upper-left corner. **Cancel ROI** or **Full-frame ROI** restores full-frame analysis. Changing the ROI clears analysis zones, so define zones after applying the crop. Batch Predict still analyzes whole frames and does not expose this crop selector.
+Pose and center coordinates in Tracker CSV are relative to the manual ROI's upper-left corner. **Cancel ROI** or **Full-frame ROI** removes the manual ROI. Changing the ROI clears analysis zones, so define zones after applying the crop.
+
+### Straighten the tabletop for prediction
+
+- In **Tracker**, open a video and select **Auto-crop and straighten**. Tracker detects the table, applies 10% padding per side by default and shows a preview. Use **Adjust crop** to change the padding or correct a boundary. The corner editor also opens when automatic detection needs review. A manual ROI takes priority until you clear it.
+- For a fixed camera, open **Adjust crop** on a representative video, check the outline, select **Remember this tabletop for this camera**, and confirm. Tracker and Batch Predict can then use the saved position and size to distinguish the table from other dark objects. The reference persists on this computer. To clear it, uncheck the option and confirm a crop.
+- In **Batch Predict**, enable **Auto-crop and straighten for prediction**. Batch checks each video's tabletop independently. Use **Review flagged videos** to adjust ambiguous corners and rerun one video. If the arena moves during the recording, split the recording at the camera move and review each segment separately.
+
+The crop corrects rotation and perspective before the model runs. The lab preset straightens the tabletop to a square. Predictions are mapped back before drawing overlays or writing coordinates, and the raw and annotated videos stay in their existing display space. Start at 1280 for visual review and compare against 640 on representative footage before relying on a speed gain.
 
 ### Real-distance arena matrix
 
@@ -288,7 +296,7 @@ Tracker video exports embed the initial zone geometry in the first CSV row using
 
 Folder scanning is recursive and accepts `.mp4`, `.avi`, `.mov`, `.mkv`, `.m4v`, `.wmv`, `.mpg`, `.mpeg`, and `.webm`. Duplicate source stems are rejected case-insensitively because outputs share a flat folder. Avoid placing earlier output videos within an input tree: the recursive scanner does not exclude generated videos.
 
-The output names match Tracker, with optional `<stem>_PREDICTIONS.json` added. No image-cropping ROI selector, temporal-range selector, confidence slider or device picker is exposed here. Arena Analysis defines a floor boundary and physical coordinate plane without cropping video. Every input frame is processed at original image coordinates. “ROI Video” means the full input frame in this tool; crop beforehand if required.
+The output names match Tracker, with optional `<stem>_PREDICTIONS.json` added. In Batch Predict, “ROI Video” means the full input frame. Auto-crop changes the model input and maps results back to full-frame pixels. When enabled, the prediction JSON header records the crop dimensions, padding and source-to-crop transform.
 
 Even raw-only output still runs the prediction pipeline and requires a valid model. No “at least one output” guard is implemented, so leave a desired export enabled.
 
@@ -484,7 +492,7 @@ Arena Analysis is an optional Batch Predict workflow for a rectangular, planar o
 3. Use **Detect Arena** or **Place Corners**. In **Lab arena**, mark the full black square, including any area beyond the plexiglass. Start at the top left and go clockwise. Drag to correct the outline before confirming.
 4. **Lab arena** defaults to 91 × 91 cm and locks both dimensions. Saved calibrations keep their recorded dimensions. Enter a positive **Periphery width (cm)** measured inward from those edges, smaller than half the shorter side. **Custom** allows other dimensions. Switching to Lab arena clears the markers so you can check the boundary on video.
 5. Use **Load** for an existing calibration JSON. Use **Save** to write calibration JSON and a same-stem PNG reference image. **Confirm** accepts the current geometry into the calling tool; it does not itself save a user-selected calibration file.
-6. In Batch, confirmation enables **Enable Arena Analysis**. Start prediction normally. Enabling the checkbox without a calibration is rejected.
+6. In Batch, confirm a calibration and check **Enable Arena Analysis** to export physical measurements. Auto-crop can run independently.
 
 Four corners must form a finite, convex boundary inside the image. A saved calibration includes version 1, `image_size` as width/height, original-image `corners`, `width_cm`, `height_cm`, `border_cm`, detector metadata, and (when a video is selected) `approved_source` containing resolved path, byte size and modification time. Approval is local geometry confirmation, not a model-quality certification.
 

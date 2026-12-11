@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
-from mouse_pose_suite.common.arena import Calibration, Measurements, write_summary
+from mouse_pose_suite.common.arena import ArenaCrop, Calibration, Measurements, write_summary
 from mouse_pose_suite.common.pose_csv import KPT_CSV_HEADER, keypoint_csv_values
 
 
@@ -156,7 +156,7 @@ class _TrackerState:
         return new
 
 
-def _extract_single(result, arena=None):
+def _extract_single(result, arena=None, crop=None):
     if result is None:
         return None, None, 0.0
     keypoints = getattr(result, "keypoints", None)
@@ -164,6 +164,8 @@ def _extract_single(result, arena=None):
         return None, None, 0.0
 
     xy = keypoints.xy.detach().cpu().numpy()
+    if crop is not None:
+        xy = crop.to_source(xy)
     if arena is not None and xy.shape[1] not in (7, 9):
         raise ValueError('Arena analysis requires a mouse pose model with 7 or 9 keypoints in the suite order.')
     conf = (
@@ -211,7 +213,7 @@ def _extract_single(result, arena=None):
     return out_xy, out_cf, float(box_conf[best_idx])
 
 
-def _prediction_record(result, idx: int, t: float):
+def _prediction_record(result, idx: int, t: float, crop=None):
     if result is None:
         return {"frame_index": int(idx), "time_sec": float(t), "detections": []}
 
@@ -244,9 +246,15 @@ def _prediction_record(result, idx: int, t: float):
         if kpts is not None and getattr(kpts, "conf", None) is not None
         else None
     )
+    if crop is not None and kxy is not None:
+        kxy = crop.to_source(kxy)
 
     dets = []
     for i, b in enumerate(xyxy):
+        if crop is not None:
+            x1, y1, x2, y2 = b
+            quad = crop.to_source([[x1, y1], [x2, y1], [x2, y2], [x1, y2]])
+            b = np.concatenate([quad.min(axis=0), quad.max(axis=0)])
         cid = int(cls[i]) if i < len(cls) else 0
         one = []
         if kxy is not None and i < len(kxy):
@@ -609,6 +617,8 @@ def _process_video(
     direct_raw_copy = export_raw and Path(video_path).suffix.lower() == ".mp4"
     state = _TrackerState()
     arena = Calibration(task['arena_calibration']) if task.get('arena_calibration') else None
+    crop = (ArenaCrop(Calibration(task['crop_calibration']).scaled((w, h)), task['crop_padding'])
+            if task.get('crop_calibration') else None)
     measurements = Measurements(arena, fps) if arena else None
     arena_layout = arena.layout() if arena else ''
     batch = max(1, int(batch_state["batch"]))
@@ -626,7 +636,8 @@ def _process_video(
         host_budget = max(256 * 1024**2, min(1536 * 1024**2, available // 8))
     except Exception:
         host_budget = 1024 * 1024**2
-    host_batch_cap = max(1, int(host_budget // frame_bytes))
+    crop_bytes = math.prod(crop.size) * 3 if crop is not None else 0
+    host_batch_cap = max(1, int(host_budget // (frame_bytes + crop_bytes)))
     batch = min(batch, host_batch_cap)
 
     # Keep a decoded batch ready while GPU works.
@@ -646,6 +657,8 @@ def _process_video(
     kind = str(device_spec["kind"])
 
     def predict_once(frames):
+        if crop is not None:
+            frames = [crop.apply(frame) for frame in frames]
         kwargs = dict(
             imgsz=imgsz,
             conf=DEFAULT_DET_CONF,
@@ -724,6 +737,9 @@ def _process_video(
                     "type": "ultralytics_yolo_video_predictions",
                     "model_path": str(task["model_path"]),
                     "imgsz": imgsz,
+                    **({'arena_crop': {'padding_percent': crop.padding_percent,
+                                      'size': list(crop.size),
+                                      'source_to_crop': crop.matrix.tolist()}} if crop is not None else {}),
                     "conf": DEFAULT_DET_CONF,
                     "iou": DEFAULT_IOU,
                     "source_video": video_path,
@@ -796,9 +812,9 @@ def _process_video(
 
                 t_sec = idx / max(fps, 1e-9)
                 if json_writer is not None:
-                    json_writer.write(_prediction_record(result, idx, t_sec))
+                    json_writer.write(_prediction_record(result, idx, t_sec, crop))
 
-                kxy, kcf, box_conf = _extract_single(result, arena)
+                kxy, kcf, box_conf = _extract_single(result, arena, crop)
                 previous_center = state.center
                 center = state.update(t_sec, kxy, kcf)
                 metric = measurements.update(_safe_center(kxy, kcf, DEFAULT_KPT_CONF) if kxy is not None else None) if measurements else None
