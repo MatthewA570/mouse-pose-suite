@@ -619,3 +619,30 @@ def test_crop_ignores_one_obscured_corner_but_rejects_camera_shift(tmp_path):
     moved = np.roll(clear, 20, axis=1)
     with pytest.raises(ValueError, match='boundary changes'):
         crop_calibration_for_video(video, samples=(clear, (400, 400), [clear, moved, moved]))
+
+
+def test_border_connected_table_uses_visible_edges():
+    frame = np.full((400, 400, 3), 200, np.uint8)
+    corners = np.int32([[31, 24], [374, 36], [361, 376], [18, 366]])
+    cv2.fillConvexPoly(frame, corners, (55, 55, 55))
+    # A dark cable joins the tabletop silhouette to the image border.
+    cv2.rectangle(frame, (38, 0), (108, 39), (55, 55, 55), -1)
+    np.testing.assert_allclose(detect(frame), corners, atol=4)
+    # Cropping away an entire side removes the evidence needed to rectify it.
+    with pytest.raises(ValueError):
+        detect(frame[:, 50:].copy())
+
+
+def test_aligned_table_preserves_full_frame_only_when_padding_reaches_edges(tmp_path):
+    from mouse_pose_suite.common.arena import ArenaCrop, crop_calibration_for_video
+    frame = np.full((400, 400, 3), 210, np.uint8)
+    frame[14:-14, 14:-14] = 45
+    samples = (frame, (400, 400), [frame] * 3)
+    cal = crop_calibration_for_video(tmp_path / 'sample', samples=samples)
+    crop = ArenaCrop(cal, 10)
+    assert crop.full_frame and crop.apply(frame) is frame
+    np.testing.assert_array_equal(crop.to_source([[12, 23]]), [[12, 23]])
+    assert not ArenaCrop(cal, 0).full_frame
+    clipped = frame[25:, 25:]
+    with pytest.raises(ValueError):
+        crop_calibration_for_video(tmp_path / 'sample', samples=(clipped, (375, 375), [clipped] * 3))

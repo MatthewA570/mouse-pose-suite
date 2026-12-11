@@ -43,8 +43,70 @@ def background(video, with_segments=False, *, with_preview=False):
         cap.release()
 
 
+def _table_gray(frame):
+    return cv2.GaussianBlur(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (7, 7), 0)
+
+
+def _tight_table_edges(gray):
+    """Fit four independently supported light-to-dark transitions near the image margins."""
+    h, w = gray.shape
+    if min(h, w) < 40:
+        return None
+    lines = []
+    for side, scan in enumerate((gray, gray[:, ::-1].T, gray[::-1], gray.T)):
+        depth, width = scan.shape
+        columns = np.linspace(.15 * width, .85 * width, 51).astype(int)
+        band = scan[:round(.22 * depth), columns].astype(np.float32)
+        gap = max(2, round(.006 * depth))
+        contrast = band[:-gap] - band[gap:]
+        peaks = contrast.argmax(axis=0)
+        strong = contrast[peaks, np.arange(len(columns))] >= 20
+        if strong.sum() < .65 * len(columns):
+            return None
+        points = np.float32(np.column_stack((columns, peaks + gap / 2)))
+        vx, vy, x, y = cv2.fitLine(points[strong], cv2.DIST_WELSCH, 0, .01, .01).ravel()
+        if abs(vy) > .2 * abs(vx):
+            return None
+        slope = vy / vx
+        intercept = y - slope * x
+        supported = strong & (abs(points[:, 1] - (slope * columns + intercept)) <= .012 * depth)
+        if supported.mean() < .65 or not supported[:12].any() or not supported[-12:].any():
+            return None
+        # Convert the scan coordinates back to ax + by + c = 0 in source pixels.
+        lines.append(((-slope, 1, -intercept), (1, slope, intercept - w + 1),
+                      (slope, 1, intercept - h + 1), (1, -slope, -intercept))[side])
+    intersections = np.cross(np.roll(lines, 1, axis=0), lines)
+    corners = np.float32(intersections[:, :2] / intersections[:, 2:])
+    if np.any(corners < 0) or np.any(corners >= [w, h]) or not cv2.isContourConvex(corners):
+        return None
+    return corners
+
+
+def _aligned_table_bounds(gray, dark_threshold):
+    """Find near-axis rim evidence on all four sides of a nearly full frame."""
+    if np.mean(gray <= dark_threshold) < .80 or min(gray.shape) < 100:
+        return None
+    margins = []
+    for scan in (gray, gray[:, ::-1].T, gray[::-1], gray.T):
+        depth, width = scan.shape
+        columns = np.linspace(.15 * width, .85 * width, 51).astype(int)
+        band = scan[:round(.065 * depth), columns].astype(np.float32)
+        gap = max(2, round(.006 * depth))
+        contrast = band[:-gap] - band[gap:]
+        # Permit mild curvature of the rim across a narrow horizontal strip.
+        nearby = cv2.dilate(contrast, np.ones((2 * gap + 1, 1), np.uint8))
+        support = np.quantile(nearby, .25, axis=1)
+        peak = int(support.argmax())
+        if support[peak] < 25:
+            return None
+        margins.append(peak + gap / 2)
+    top, right, bottom, left = margins
+    h, w = gray.shape
+    return np.float32([[left, top], [w-1-right, top], [w-1-right, h-1-bottom], [left, h-1-bottom]])
+
+
 def detect(frame, expected=None):
-    gray = cv2.GaussianBlur(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (7, 7), 0)
+    gray = _table_gray(frame)
     _, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -70,6 +132,15 @@ def detect(frame, expected=None):
             continue
         if area / max(cv2.contourArea(hull), 1) >= .85:
             candidates.append((area, p))
+    if not candidates and any(cv2.contourArea(c) > .55*w*h for c in contours):
+        p = _tight_table_edges(gray)
+        if p is not None:
+            if expected is None:
+                return p
+            overlap, _ = cv2.intersectConvexConvex(expected, p)
+            if overlap >= .90 * (cv2.contourArea(expected) + cv2.contourArea(p) - overlap):
+                return min((np.roll(p, i, axis=0) for i in range(4)),
+                           key=lambda points: np.linalg.norm(points - expected))
     candidates.sort(key=lambda x: x[0], reverse=True)
     if expected is not None and not candidates:
         raise ValueError('No dark tabletop matches the saved camera position and size. Review the four corners.')
@@ -162,6 +233,17 @@ class ArenaCrop:
         if cv2.contourArea(calibration.corners, oriented=True) <= 0:
             raise ValueError('Place arena corners clockwise, starting at the top left.')
         self.padding_percent = padding_percent
+        self.full_frame = False
+        if calibration.data.get('aligned_full_frame'):
+            w, h = calibration.size
+            lo = calibration.corners.min(axis=0)
+            hi = calibration.corners.max(axis=0)
+            margin = (hi - lo) * padding_percent / 100
+            if np.all(lo <= margin) and np.all([w-1, h-1] - hi <= margin):
+                self.full_frame = True
+                self.size = (int(w), int(h))
+                self.matrix = self.inverse = np.eye(3)
+                return
         edges = np.linalg.norm(calibration.corners - np.roll(calibration.corners, -1, axis=0), axis=1)
         aspect = np.array([calibration.width, calibration.height])
         # Match the longest observed arena edge without upscaling the whole recording.
@@ -178,6 +260,8 @@ class ArenaCrop:
             raise ValueError('Crop extends beyond the perspective transform. Review the corners or reduce padding.')
 
     def apply(self, frame):
+        if self.full_frame:
+            return frame
         return cv2.warpPerspective(frame, self.matrix, self.size, borderValue=(114, 114, 114))
 
     def to_source(self, points):
@@ -227,9 +311,31 @@ def crop_calibration_for_video(video, approved=None, samples=None):
     expected = None
     if approved and approved.get('fixed_camera'):
         expected = Calibration(approved).scaled(size).corners * np.float32(np.asarray(frame.shape[1::-1]) / size)
-    corners = check_crop_stability(segments, detect(frame, expected), expected)
     dimensions = approved or dict(preset='lab', width_cm=LAB_SIDE_CM, height_cm=LAB_SIDE_CM, border_cm=10)
+    aspect = float(dimensions['width_cm']) / float(dimensions['height_cm'])
+    aligned = None
+    if abs((size[0] / size[1]) / aspect - 1) <= .002:
+        # A nearly uniform tabletop can give different Otsu splits in individual thirds.
+        gray = _table_gray(frame)
+        threshold, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+        aligned = _aligned_table_bounds(gray, threshold)
+    if aligned is not None:
+        observed = [aligned]
+        limit = .02 * np.linalg.norm(frame.shape[:2])
+        for segment in segments:
+            rim = _aligned_table_bounds(_table_gray(segment), threshold)
+            if rim is None or any(np.max(np.linalg.norm(rim - prev, axis=1)) > limit for prev in observed):
+                aligned = None
+                break
+            observed.append(rim)
+    if aligned is not None and expected is not None:
+        overlap, _ = cv2.intersectConvexConvex(expected, aligned)
+        same_orientation = np.argmin(np.linalg.norm(aligned - expected[0], axis=1)) == 0
+        if not same_orientation or overlap < .90 * (cv2.contourArea(expected) + cv2.contourArea(aligned) - overlap):
+            aligned = None
+    corners = aligned if aligned is not None else check_crop_stability(segments, detect(frame, expected), expected)
     return Calibration(dict(version=1, preset=dimensions.get('preset'), image_size=list(size),
+                            **({'aligned_full_frame': True} if aligned is not None else {}),
                             corners=(corners * (np.asarray(size) / frame.shape[1::-1])).tolist(),
                             width_cm=dimensions['width_cm'], height_cm=dimensions['height_cm'],
                             border_cm=dimensions['border_cm']))
