@@ -3,10 +3,19 @@ import json
 from pathlib import Path
 import cv2
 import numpy as np
-from PyQt5.QtCore import Qt, QThread, pyqtSignal
+from PyQt5.QtCore import Qt, QSettings, QThread, pyqtSignal
 from PyQt5.QtGui import QImage, QPixmap
-from PyQt5.QtWidgets import QCheckBox, QComboBox, QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QDoubleSpinBox, QFileDialog, QMessageBox
-from .arena import LAB_SIDE_CM, ArenaCrop, Calibration, background, check_crop_stability, detect, source_signature
+from PyQt5.QtWidgets import QCheckBox, QComboBox, QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QDoubleSpinBox, QFileDialog, QMessageBox, QWidget
+from .arena import LAB_SIDE_CM, ArenaCrop, Calibration, background, check_crop_stability, crop_calibration_for_video, detect, source_signature
+
+
+def camera_settings():
+    return QSettings('Mouse Pose Suite', 'Arena')
+
+
+def camera_reference():
+    saved = camera_settings().value('fixedCamera', '')
+    return json.loads(saved) if saved else None
 
 
 class BackgroundLoader(QThread):
@@ -70,10 +79,12 @@ class CornerCanvas(QLabel):
 
 
 class ArenaDialog(QDialog):
-    def __init__(self, parent=None, video='', calibration=None, *, fixed_video=False):
+    def __init__(self, parent=None, video='', calibration=None, *, fixed_video=False, crop_only=False, automatic=False):
         super().__init__(parent)
         self.setWindowTitle('Arena Setup')
         self.calibration = calibration
+        self.automatic = automatic
+        self.crop_only = crop_only
         self.video = video
         self.size = None
         self.loader = None
@@ -103,6 +114,11 @@ class ArenaDialog(QDialog):
         crop_preview.clicked.connect(self.preview_crop)
         crop_row.addWidget(crop_preview)
         layout.addLayout(crop_row)
+        self.remember_camera = QCheckBox('Remember this tabletop for this camera')
+        self.remember_camera.setChecked(camera_reference() is not None)
+        layout.addWidget(self.remember_camera)
+        self.remember_camera.setVisible(self.crop_enabled.isChecked())
+        self.crop_enabled.toggled.connect(self.remember_camera.setVisible)
         self.preset = QComboBox()
         self.preset.addItem('Lab arena', 'lab')
         self.preset.addItem('Custom', 'custom')
@@ -122,6 +138,19 @@ class ArenaDialog(QDialog):
         layout.addWidget(self.status)
         self.preset.currentIndexChanged.connect(self.change_preset)
         self.change_preset()
+        if crop_only:
+            self.setWindowTitle('Tabletop Crop')
+            self.crop_enabled.setChecked(True)
+            self.crop_enabled.hide()
+            self.spins[2].setValue(10)
+            for i in range(row.count()):
+                row.itemAt(i).widget().hide()
+            self.preset.hide()
+        if automatic:
+            self.editor_widgets = [w for w in self.findChildren(QWidget)
+                                   if w.parent() is self and w is not self.status and not w.isHidden()]
+            for widget in self.editor_widgets:
+                widget.hide()
         if video:
             self.read_video()
         if calibration and not video:
@@ -162,6 +191,25 @@ class ArenaDialog(QDialog):
         self.segments = segments
         self.preview_frames = preview_frames
         self.canvas.points = []
+        if self.automatic:
+            try:
+                ref = self.calibration
+                if not ref or 'approved_source' not in ref:
+                    ref = camera_reference() or ref
+                cal = crop_calibration_for_video(self.video, ref, (frame, size, segments))
+                padding = (ref or {}).get('crop_padding', 10)
+                ArenaCrop(cal, padding)
+                self.calibration = dict(cal.data, crop_padding=padding)
+                self.loader.wait()
+                self.accept()
+                return
+            except ValueError as exc:
+                for widget in self.editor_widgets:
+                    widget.show()
+                self.canvas.render()
+                self.status.setText(str(exc))
+                self.adjustSize()
+                return
         if self.calibration:
             self.apply(self.calibration, restore_crop=False)
         else:
@@ -255,7 +303,7 @@ class ArenaDialog(QDialog):
                     raise ValueError('Choose a readable reference video before loading this calibration.')
                 cal = cal.scaled(self.size)
             if restore_crop:
-                self.crop_enabled.setChecked('crop_padding' in data)
+                self.crop_enabled.setChecked(self.crop_only or 'crop_padding' in data)
                 self.crop_padding.setValue(data.get('crop_padding', 10))
             self.preset.setCurrentIndex(0 if data.get('preset') == 'lab' else 1)
             if not self.video or self.canvas.frame is None:
@@ -299,6 +347,12 @@ class ArenaDialog(QDialog):
             self.calibration = cal.data
             if self.video:
                 self.calibration['approved_source'] = source_signature(self.video)
+            if self.crop_enabled.isChecked():
+                if self.remember_camera.isChecked():
+                    self.calibration['fixed_camera'] = True
+                    camera_settings().setValue('fixedCamera', json.dumps(self.calibration))
+                else:
+                    camera_settings().remove('fixedCamera')
             self.accept()
         except Exception as e:
             QMessageBox.warning(self, 'Calibration', str(e))

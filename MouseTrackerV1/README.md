@@ -44,7 +44,8 @@ Pose and center coordinates in Tracker CSV are relative to the manual ROI's uppe
 
 ### Straighten the tabletop for prediction
 
-- In **Tracker**, open **Arena Setup** and check the four corners of the black tabletop. Enable **Crop and straighten for prediction**, set the padding per side (10% by default), and use **Preview Crop** to check the median reference and sampled frames. Confirm to apply it to playback and export inference. Applying a manual ROI takes priority until you clear it.
+- In **Tracker**, open a video and select **Auto-crop and straighten**. Tracker detects the table, applies 10% padding per side by default and shows a preview. Use **Adjust crop** to change the padding or correct a boundary. The corner editor also opens when automatic detection needs review. A manual ROI takes priority until you clear it.
+- For a fixed camera, open **Adjust crop** on a representative video, check the outline, select **Remember this tabletop for this camera**, and confirm. Tracker and Batch Predict can then use the saved position and size to distinguish the table from other dark objects. The reference persists on this computer. To clear it, uncheck the option and confirm a crop.
 - In **Batch Predict**, enable **Auto-crop and straighten for prediction**. Batch checks each video's tabletop independently. Use **Review flagged videos** to adjust ambiguous corners and rerun one video. If the arena moves during the recording, split the recording at the camera move and review each segment separately.
 
 The crop corrects rotation and perspective before the model runs. The lab preset straightens the tabletop to a square. Predictions are mapped back before drawing overlays or writing coordinates, and the raw and annotated videos stay in their existing display space. Start at 1280 for visual review and compare against 640 on representative footage before relying on a speed gain.

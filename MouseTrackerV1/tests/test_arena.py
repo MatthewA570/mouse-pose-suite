@@ -264,33 +264,39 @@ def test_gui_editor_preview():
     dialog.close()
 
 
-@pytest.mark.parametrize('crop_only', [False, True])
-def test_batch_flags_and_preserves_other_results(tmp_path, monkeypatch, crop_only):
+@pytest.mark.parametrize('crop, metrics', [(False, True), (True, False), (True, True)])
+def test_batch_flags_and_preserves_other_results(tmp_path, monkeypatch, crop, metrics):
     import mouse_pose_suite.tools.batch_predict.workers as workers
     import mouse_pose_suite.common.arena as arena
     from mouse_pose_suite.common.arena import write_summary
     good, bad = tmp_path/'good.avi', tmp_path/'bad.avi'
     good.touch(); bad.touch()
     monkeypatch.setattr(workers, 'video_info', lambda path:(200,150,10,10))
-    def validate(cal, path):
+    sampled = []
+    def background(path, **kwargs):
+        sampled.append(path)
+        return None, (200, 150), []
+    monkeypatch.setattr(arena, 'background', background)
+    def validate(cal, path, samples):
         if path == str(bad): raise ValueError('Shifted arena')
         return cal, None
     monkeypatch.setattr(arena,'validate_video',validate)
-    monkeypatch.setattr(arena, 'crop_calibration_for_video', lambda path, _: validate(calibration(), path)[0])
+    monkeypatch.setattr(arena, 'crop_calibration_for_video', lambda path, _, samples: validate(calibration(), path, samples)[0])
     monkeypatch.setattr(workers,'discover_runtime_devices',lambda:([dict(kind='cpu')],{}))
     write_summary(tmp_path/'arena_batch_summary.csv',[dict(video='prior.mp4',status='Completed')])
-    options = dict(crop_padding=10) if crop_only else dict(arena_calibration=calibration().data)
+    options = dict(crop_padding=10 if crop else None, arena_calibration=calibration().data if metrics else None)
     cfg = workers.PredictConfig('model.pt', [str(good), str(bad)], str(tmp_path), **options)
     worker = workers.PredictWorker(cfg)
     def process(videos, *args):
         assert videos == [str(good)]
-        if crop_only:
+        if crop:
             assert worker._crop_by_video == {str(good): calibration().data}
-            assert not worker._arena_by_video
+        assert bool(worker._arena_by_video) == metrics
         worker._arena_rows.append(dict(video=str(good),status='Completed',center_sec=1))
         return {str(good)},[],10,[{}]
     monkeypatch.setattr(worker,'_run_whole_video_mode',process)
     worker.run()
+    assert sampled == [str(good), str(bad)]
     with (tmp_path/'arena_batch_summary.csv').open() as f: rows = {r['video']:r for r in csv.DictReader(f)}
     assert rows[str(bad)]['status'] == 'Needs arena review'
     assert rows[str(good)]['status'] == 'Completed'
@@ -523,3 +529,76 @@ def test_auto_crop_flags_camera_movement(tmp_path):
             approved = dict(cal.data, approved_source=source_signature(video))
             with pytest.raises(ValueError, match='boundary changes'):
                 crop_calibration_for_video(video, approved)
+
+
+def test_fixed_camera_selects_table_over_larger_dark_object(tmp_path):
+    from mouse_pose_suite.common.arena import crop_calibration_for_video
+    video = tmp_path / 'two_tables.avi'
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*'MJPG'), 10, (480, 300))
+    corners = [[30, 70], [175, 70], [175, 215], [30, 215]]
+    frame = np.full((300, 480, 3), 220, np.uint8)
+    cv2.fillConvexPoly(frame, np.int32(corners), (20, 20, 20))
+    cv2.rectangle(frame, (240, 35), (465, 260), (20, 20, 20), -1)
+    for _ in range(9):
+        writer.write(frame)
+    writer.release()
+    approved = dict(calibration().data, image_size=[480,300], corners=corners, fixed_camera=True)
+    detected = crop_calibration_for_video(video, approved)
+    np.testing.assert_allclose(detected.corners, corners, atol=4)
+    approved['corners'] = [[0,0], [60,0], [60,60], [0,60]]
+    with pytest.raises(ValueError):
+        crop_calibration_for_video(video, approved)
+
+
+def test_tracker_one_click_crop_and_manual_fallback(tmp_path, monkeypatch):
+    from PyQt5.QtCore import QSettings, QTimer
+    from PyQt5.QtWidgets import QApplication, QFileDialog
+    from mouse_pose_suite.common import arena_dialog
+    from mouse_pose_suite.tools.tracker.view import TrackerView
+
+    app = QApplication.instance() or QApplication([])
+    settings = QSettings(str(tmp_path / 'prefs.ini'), QSettings.IniFormat)
+    monkeypatch.setattr(arena_dialog, 'camera_settings', lambda: settings)
+    video = tmp_path / 'table.avi'
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*'MJPG'), 10, (320, 200))
+    frame = np.full((200, 320, 3), 220, np.uint8)
+    cv2.rectangle(frame, (75, 20), (235, 180), (10, 10, 10), -1)
+    for _ in range(12):
+        writer.write(frame)
+    writer.release()
+    monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *args: (str(video), ''))
+    view = TrackerView(SimpleNamespace(log_line=lambda *args: None))
+    try:
+        view.open_video()
+        zones = view.preview.zones
+        watchdog = QTimer()
+        watchdog.setSingleShot(True)
+        watchdog.timeout.connect(lambda: app.activeModalWidget().reject() if app.activeModalWidget() else None)
+        watchdog.start(3000)
+        view.auto_crop.click()
+        watchdog.stop()
+        assert view.active_arena_crop().padding_percent == 10
+        assert view.preview.zones is zones
+        assert not view.crop_preview.pixmap().isNull()
+        dialog = arena_dialog.ArenaDialog(video=str(video), calibration=view.crop_data, crop_only=True)
+        dialog.loader.wait()
+        app.processEvents()
+        dialog.remember_camera.setChecked(True)
+        dialog.confirm()
+        assert arena_dialog.camera_reference()['fixed_camera']
+        view.auto_crop.click()
+        assert view.active_arena_crop() is None
+
+        # A different layout requires review and leaves the corner editor usable.
+        shifted = np.full_like(frame, 220)
+        cv2.rectangle(shifted, (8, 45), (100, 140), (10, 10, 10), -1)
+        dialog = arena_dialog.ArenaDialog(crop_only=True, automatic=True)
+        dialog.video = str(tmp_path / 'other.avi')
+        (tmp_path / 'other.avi').touch()
+        dialog.loaded(shifted, (320, 200), [shifted], [shifted])
+        assert not dialog.canvas.isHidden()
+        assert not dialog.canvas.points
+        assert 'saved camera position' in dialog.status.text()
+    finally:
+        view.cleanup()
+        view.close()

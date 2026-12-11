@@ -11,6 +11,7 @@ from PyQt5.QtWidgets import (
 )
 
 from ...common.cheatsheet import BATCH_PREDICT_SHORTCUTS
+from ...common.arena_dialog import camera_reference
 from .workers import PredictConfig, PredictWorker, video_files
 
 
@@ -322,7 +323,7 @@ class BatchPredictView(QWidget):
             export_raw=self.p_export_raw.isChecked(),
             arena_calibration=self.arena_calibration if self.arena_enabled.isChecked() else None,
             crop_padding=self.crop_padding.value() if self.crop_enabled.isChecked() else None,
-            approved_crop=self.arena_calibration if self.crop_enabled.isChecked() else None,
+            approved_crop=(self.arena_calibration or camera_reference()) if self.crop_enabled.isChecked() else None,
             imgsz=int(self.p_imgsz.currentData()),
         )
         self._zone_pairs = []
@@ -346,7 +347,8 @@ class BatchPredictView(QWidget):
 
     def arena_dialog(self, video, *, review=False):
         from ...common.arena_dialog import ArenaDialog
-        dialog = ArenaDialog(self, video, None if review else self.arena_calibration, fixed_video=review)
+        dialog = ArenaDialog(self, video, None if review else self.arena_calibration, fixed_video=review,
+                             crop_only=review and self.crop_enabled.isChecked() and not self.arena_enabled.isChecked())
         dialog.crop_enabled.setChecked(self.crop_enabled.isChecked())
         dialog.crop_padding.setValue(self.crop_padding.value())
         return dialog

@@ -43,7 +43,7 @@ def background(video, with_segments=False, *, with_preview=False):
         cap.release()
 
 
-def detect(frame):
+def detect(frame, expected=None):
     gray = cv2.GaussianBlur(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (7, 7), 0)
     _, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
@@ -59,11 +59,20 @@ def detect(frame):
         if len(poly) != 4 or not cv2.isContourConvex(poly):
             continue
         p = ordered(poly)
+        if expected is not None:
+            overlap, _ = cv2.intersectConvexConvex(expected, p)
+            union = cv2.contourArea(expected) + cv2.contourArea(p) - overlap
+            if overlap < .90 * union:
+                continue
+            p = min((np.roll(p, i, axis=0) for i in range(4)),
+                    key=lambda points: np.linalg.norm(points - expected))
         if np.any(p[:, 0] <= 1) or np.any(p[:, 1] <= 1) or np.any(p[:, 0] >= w-2) or np.any(p[:, 1] >= h-2):
             continue
         if area / max(cv2.contourArea(hull), 1) >= .85:
             candidates.append((area, p))
     candidates.sort(key=lambda x: x[0], reverse=True)
+    if expected is not None and not candidates:
+        raise ValueError('No dark tabletop matches the saved camera position and size. Review the four corners.')
     if not candidates or (len(candidates)>1 and candidates[1][0] > .7*candidates[0][0]):
         raise ValueError('Arena boundary is ambiguous. Place the four arena corners manually.')
     return candidates[0][1]
@@ -178,12 +187,12 @@ class ArenaCrop:
         return cv2.perspectiveTransform(points.reshape(-1, 1, 2), self.inverse).reshape(points.shape)
 
 
-def check_crop_stability(segments, reference=None):
+def check_crop_stability(segments, reference=None, expected=None):
     """Compare segment medians. A manual crop can tolerate ambiguous detections."""
     candidates = [] if reference is None else [reference]
     for segment in segments:
         try:
-            candidate = detect(segment)
+            candidate = detect(segment, expected)
         except ValueError:
             if reference is not None:
                 raise
@@ -196,13 +205,16 @@ def check_crop_stability(segments, reference=None):
         candidates.append(candidate)
 
 
-def crop_calibration_for_video(video, approved=None):
-    frame, size, segments = background(video, with_segments=True)
+def crop_calibration_for_video(video, approved=None, samples=None):
+    frame, size, segments = samples or background(video, with_segments=True)
     if approved and approved.get('approved_source') == source_signature(video):
         check_crop_stability(segments)
         return Calibration(approved).scaled(size)
-    corners = detect(frame)
-    check_crop_stability(segments, corners)
+    expected = None
+    if approved and approved.get('fixed_camera'):
+        expected = Calibration(approved).scaled(size).corners * np.float32(np.asarray(frame.shape[1::-1]) / size)
+    corners = detect(frame, expected)
+    check_crop_stability(segments, corners, expected)
     dimensions = approved or dict(preset='lab', width_cm=LAB_SIDE_CM, height_cm=LAB_SIDE_CM, border_cm=10)
     return Calibration(dict(version=1, preset=dimensions.get('preset'), image_size=list(size),
                             corners=(corners * (np.asarray(size) / frame.shape[1::-1])).tolist(),
@@ -210,16 +222,17 @@ def crop_calibration_for_video(video, approved=None):
                             border_cm=dimensions['border_cm']))
 
 
-def validate_video(calibration, video):
-    frame, size, segments = background(video, with_segments=True)
+def validate_video(calibration, video, samples=None):
+    frame, size, segments = samples or background(video, with_segments=True)
     cal = calibration.scaled(size)
     if cal.data.get('approved_source') == source_signature(video):
         return cal, frame
+    expected = cal.corners * np.float32(np.asarray(frame.shape[1::-1]) / size) if cal.data.get('fixed_camera') else None
     for segment in segments:
-        temporal = detect(segment) * np.asarray(size)/np.asarray(segment.shape[1::-1])
+        temporal = detect(segment, expected) * np.asarray(size)/np.asarray(segment.shape[1::-1])
         if np.max(np.linalg.norm(temporal-cal.corners, axis=1)) > .02*np.linalg.norm(size):
             raise ValueError('Needs arena review: boundary changes across the recording.')
-    candidate = detect(frame) * np.asarray(size)/np.asarray(frame.shape[1::-1])
+    candidate = detect(frame, expected) * np.asarray(size)/np.asarray(frame.shape[1::-1])
     area, _ = cv2.intersectConvexConvex(cal.corners, candidate.astype(np.float32))
     union = abs(cv2.contourArea(cal.corners))+abs(cv2.contourArea(candidate.astype(np.float32)))-area
     if area/max(union, 1) < .90 or np.max(np.linalg.norm(candidate-cal.corners, axis=1)) > .02*np.linalg.norm(size):

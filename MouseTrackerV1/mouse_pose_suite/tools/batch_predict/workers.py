@@ -629,14 +629,15 @@ class PredictWorker(QThread):
                 try:
                     info = video_info(path)
                     if self.cfg.arena_calibration or self.cfg.crop_padding is not None:
-                        from ...common.arena import ArenaCrop, Calibration, crop_calibration_for_video, validate_video
+                        from ...common.arena import ArenaCrop, Calibration, background, crop_calibration_for_video, validate_video
                         try:
                             self.progress.emit(0, 1, f'Checking arena: {Path(path).name}')
+                            samples = background(path, with_segments=True)
                             if self.cfg.arena_calibration:
-                                cal, _ = validate_video(Calibration(self.cfg.arena_calibration), path)
+                                cal, _ = validate_video(Calibration(self.cfg.arena_calibration), path, samples)
                                 self._arena_by_video[path] = cal.data
                             if self.cfg.crop_padding is not None:
-                                crop_cal = crop_calibration_for_video(path, self.cfg.approved_crop)
+                                crop_cal = crop_calibration_for_video(path, self.cfg.approved_crop, samples)
                                 ArenaCrop(crop_cal, self.cfg.crop_padding)
                                 self._crop_by_video[path] = crop_cal.data
                         except ValueError as exc:

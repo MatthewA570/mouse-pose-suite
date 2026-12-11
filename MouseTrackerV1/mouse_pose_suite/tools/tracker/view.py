@@ -7,10 +7,11 @@ the Export group.  Zone V2 behavior lives in legacy.py.
 """
 from __future__ import annotations
 from pathlib import Path
+from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QCheckBox, QDoubleSpinBox, QGroupBox, QLabel, QPushButton, QWidget
 from ...common.arena import ArenaCrop, Calibration
 from ...common.cheatsheet import TRACKER_SHORTCUTS
-from .legacy import MainWindow as LegacyMainWindow
+from .legacy import MainWindow as LegacyMainWindow, qpixmap_from_bgr
 
 class TrackerView(LegacyMainWindow):
     def __init__(self, ctx, parent=None):
@@ -18,6 +19,7 @@ class TrackerView(LegacyMainWindow):
         self.arena_calibration = None
         self.grid_calibration = None
         self.arena_crop = None
+        self.crop_data = None
         super().__init__()
         if parent is not None:
             self.setParent(parent)
@@ -58,7 +60,49 @@ class TrackerView(LegacyMainWindow):
         self.grid_status = QLabel('Confirm floor dimensions and corners in Arena Setup.')
         self.grid_status.setWordWrap(True)
         box.layout().addWidget(self.grid_status, 6, 0, 1, 3)
+        self.auto_crop = QCheckBox('Auto-crop and straighten')
+        self.auto_crop.clicked.connect(self.toggle_crop)
+        box.layout().addWidget(self.auto_crop, 7, 0, 1, 2)
+        adjust = QPushButton('Adjust crop')
+        adjust.clicked.connect(lambda: self.configure_crop(False))
+        box.layout().addWidget(adjust, 7, 2)
+        self.crop_preview = QLabel()
+        self.crop_preview.hide()
+        box.layout().addWidget(self.crop_preview, 8, 0, 1, 3)
         return box
+
+    def toggle_crop(self, enabled):
+        if enabled:
+            self.configure_crop(True)
+        else:
+            self.arena_crop = None
+            self.crop_preview.hide()
+            self.refresh_current_frame_display()
+
+    def update_roi_buttons(self):
+        super().update_roi_buttons()
+        if hasattr(self, 'crop_preview'):
+            self.crop_preview.setVisible(self.active_arena_crop() is not None
+                                         and self.crop_preview.pixmap() is not None)
+
+    def configure_crop(self, automatic):
+        from ...common.arena_dialog import ArenaDialog
+        if self.source_mode != 'video' or self.cap is None or self.confirmed_roi is not None:
+            self.auto_crop.setChecked(self.arena_crop is not None)
+            self.show_error('Load a video and clear any applied manual ROI to use tabletop cropping.')
+            return
+        dialog = ArenaDialog(self, self.video_path, self.crop_data, fixed_video=True,
+                             crop_only=True, automatic=automatic)
+        if dialog.exec_():
+            self.crop_data = dialog.calibration
+            self.arena_crop = ArenaCrop(Calibration(self.crop_data), self.crop_data['crop_padding'])
+            frame = self.read_frame_exact(self.current_frame)
+            if frame is not None:
+                image = qpixmap_from_bgr(self.arena_crop.apply(frame))
+                self.crop_preview.setPixmap(image.scaled(250, 150, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                self.crop_preview.show()
+            self.refresh_current_frame_display()
+        self.auto_crop.setChecked(self.arena_crop is not None)
 
     def update_arena_grid(self):
         self.preview.arena_grid_segments = []
@@ -79,6 +123,9 @@ class TrackerView(LegacyMainWindow):
     def clear_arena_grid(self):
         self.arena_calibration = self.grid_calibration = None
         self.arena_crop = None
+        self.crop_data = None
+        self.auto_crop.setChecked(False)
+        self.crop_preview.hide()
         self.show_arena_grid.setChecked(False)
         self.show_arena_grid.setEnabled(False)
         self.grid_spacing.setEnabled(False)
@@ -161,6 +208,10 @@ class TrackerView(LegacyMainWindow):
                 return
             self.arena_calibration = dialog.calibration
             self.arena_crop = crop
+            self.crop_data = dialog.calibration if crop is not None else None
+            self.auto_crop.setChecked(crop is not None)
+            self.crop_preview.hide()
+            self.crop_preview.clear()
             if self.cap is not None:
                 self.reset_full_roi()
                 self.preview.zones = [zone_from_dict(z) for z in json.loads(cal.layout())['zones']]
