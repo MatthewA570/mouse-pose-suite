@@ -3792,6 +3792,9 @@ class MainWindow(QWidget):
         self.current_time_label.setText("Current: LIVE" if self.source_mode=="webcam" else f"Current: {fmt_time(self.current_frame/max(self.fps,1))}");self.range_time_label.setText(f"In {fmt_time(self.timeline.left_value/max(self.fps,1))} | Out {fmt_time(self.timeline.right_value/max(self.fps,1))}");self.speed_label.setText(f"Speed: {self.state.speed_px_s:.2f} px/s" if self.analysis_active and self.state.center_smooth is not None else "Speed: -");self.heading_label.setText(f"Heading: {self.state.heading_deg:.1f}°" if self.analysis_active and self.state.heading_deg is not None else "Heading: -")
 
     # ---------------- Sources ----------------
+    def reset_source_calibration(self):
+        pass
+
     def open_model(self):
         path,_=QFileDialog.getOpenFileName(self,"Select Model","","Model (*.pt *.onnx);;All Files (*.*)")
         if not path:return
@@ -3806,6 +3809,7 @@ class MainWindow(QWidget):
         if not path:return
         safe_release(self.cap);self.pause_playback_only();self.invalidate_live_jobs();cap=cv2.VideoCapture(path)
         if not cap.isOpened():self.show_error("Unable to open the video.");return
+        self.reset_source_calibration()
         self.cap=cap;self.source_mode="video";self.source_name=path;self.video_path=path;self.video_edit.setText(path);fps=cap.get(cv2.CAP_PROP_FPS);self.fps=float(fps) if fps and fps>0 else 30.;self.frame_w=int(cap.get(cv2.CAP_PROP_FRAME_WIDTH));self.frame_h=int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT));self.total_frames=int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0);self.duration_sec=self.total_frames/self.fps if self.total_frames else 0.;self.current_frame=0;self.reset_frame_cache();self.state.reset();self.analysis_active=False;self.confirmed_roi=None;self.update_analysis_button();self.timeline.setRange(0,max(1,self.total_frames-1));self.timeline.setSelection(0,max(1,self.total_frames-1));self.timeline.setPlayhead(0);self.timeline.setThumbnails(self.generate_timeline_thumbnails(path));frame=self.read_frame_exact(0)
         if frame is None:self.show_error("Unable to read first frame.");return
         self.preview.clear_crop();self.preview.clear_zones();self.preview.set_frame(self.apply_adjust(frame));self.preview.reset_full_crop();self.update_roi_buttons();self.update_source_mode_ui();self.refresh_current_frame_display();self.log(f"Video loaded: {path}")
@@ -3814,6 +3818,7 @@ class MainWindow(QWidget):
         if not cap.isOpened():self.show_error("Unable to open webcam.");return
         ok,frame=cap.read()
         if not ok:safe_release(cap);self.show_error("Unable to read webcam.");return
+        self.reset_source_calibration()
         self.cap=cap;self.source_mode="webcam";self.source_name="webcam";self.video_path="";self.video_edit.setText("Webcam 0");fps=cap.get(cv2.CAP_PROP_FPS);self.fps=float(fps) if fps and fps>1 else 30.;self.frame_h,self.frame_w=frame.shape[:2];self.current_frame=0;self.last_live_frame=frame.copy();self.state.reset();self.analysis_active=False;self.confirmed_roi=None;self.preview.clear_crop();self.preview.clear_zones();self.preview.set_frame(self.apply_adjust(frame));self.preview.reset_full_crop();self.update_roi_buttons();self.update_source_mode_ui();self.is_playing=True;self.timer.start(max(1,int(round(1000/self.fps))));self.update_play_button();self.log("Webcam live preview started.")
     def generate_timeline_thumbnails(self,path,count=18):
         out=[];c=cv2.VideoCapture(path);total=int(c.get(cv2.CAP_PROP_FRAME_COUNT) or 0)

@@ -120,12 +120,13 @@ class TrackerView(LegacyMainWindow):
                 self.grid_status.setText(str(exc))
         self.preview.update()
 
-    def clear_arena_grid(self):
+    def reset_source_calibration(self):
         self.arena_calibration = self.grid_calibration = None
         self.arena_crop = None
         self.crop_data = None
         self.auto_crop.setChecked(False)
         self.crop_preview.hide()
+        self.crop_preview.clear()
         self.show_arena_grid.setChecked(False)
         self.show_arena_grid.setEnabled(False)
         self.grid_spacing.setEnabled(False)
@@ -133,18 +134,6 @@ class TrackerView(LegacyMainWindow):
         self.preview.arena_grid_label = ''
         self.grid_status.setText('Confirm floor dimensions and corners in Arena Setup.')
         self.preview.update()
-
-    def open_video(self):
-        previous = self.cap
-        super().open_video()
-        if self.cap is not previous:
-            self.clear_arena_grid()
-
-    def open_webcam(self):
-        previous = self.cap
-        super().open_webcam()
-        if self.cap is not previous:
-            self.clear_arena_grid()
 
     def build_ui(self):
         super().build_ui()

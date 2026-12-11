@@ -102,24 +102,42 @@ def test_tracker_grid_display_and_source_changes(tmp_path, monkeypatch):
         assert 'Increase cell size' in view.grid_status.text()
         view.grid_spacing.setValue(7)
         assert len(view.preview.arena_grid_segments) == 13
+        view.configure_crop(True)
+        crop = view.active_arena_crop()
+        assert crop is not None and view.crop_preview.pixmap() is not None
         monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *args: ('', ''))
         view.open_video()
         assert view.grid_calibration is not None
-        monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *args: (str(video), ''))
-        view.open_video()
+        assert view.active_arena_crop() is crop
+
+        other_video = tmp_path / 'other.avi'
+        writer = cv2.VideoWriter(str(other_video), cv2.VideoWriter_fourcc(*'MJPG'), 10, (400, 300))
+        writer.write(np.zeros((300, 400, 3), np.uint8))
+        writer.release()
+        monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *args: (str(other_video), ''))
+        refresh = view.refresh_current_frame_display
+
+        def refresh_new_source():
+            assert view.active_arena_crop() is None
+            assert view.crop_data is None
+            refresh()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(view, 'refresh_current_frame_display', refresh_new_source)
+            view.open_video()
+        assert (view.frame_w, view.frame_h) == (400, 300)
+        assert not view.auto_crop.isChecked()
+        assert view.crop_preview.isHidden() and view.crop_preview.pixmap() is None
         assert view.grid_calibration is None and view.arena_calibration is None
         assert not view.show_arena_grid.isEnabled()
         assert not len(view.preview.arena_grid_segments)
         view.setup_arena()
-        from mouse_pose_suite.tools.tracker import view as tracker_view
-        def webcam(window):
-            window.cap = object()
-            window.source_mode = 'webcam'
-        view.cleanup()
-        monkeypatch.setattr(tracker_view.LegacyMainWindow, 'open_webcam', webcam)
+        webcam = cv2.VideoCapture(str(video))
+        monkeypatch.setattr(cv2, 'VideoCapture', lambda _: webcam)
         view.open_webcam()
+        assert view.source_mode == 'webcam'
         assert view.grid_calibration is None and not len(view.preview.arena_grid_segments)
-        view.cap = None
+        assert view.crop_data is None and not view.auto_crop.isChecked()
     finally:
         view.cleanup()
         view.close()
