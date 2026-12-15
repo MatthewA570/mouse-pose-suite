@@ -1,51 +1,69 @@
 # Mouse Pose Suite
 
-Mouse Pose Suite is a desktop app for studying how a mouse moves through an arena. It estimates body landmarks from video and exports an annotated recording and a CSV of the mouse’s position over time. For open-field experiments, you can calibrate the arena floor to measure distance in centimeters and time spent in the center and periphery.
+Mouse Pose Suite is a desktop app for analyzing video of a single mouse. It uses a YOLO pose model to estimate body landmarks and exports annotated video and per-frame tracking data. For open-field experiments, Batch Predict can use a calibrated arena to measure distance in centimeters and time spent in the center and periphery.
 
-## Getting started
+## Quick start
 
-To analyze a recording, you’ll need a video of a single mouse and YOLO pose weights with the nine mouse landmarks Tracker expects. Supply your own compatible model for now. The [model record](docs/model/README.md) describes the project checkpoint and its evaluation.
+You'll need Python 3.10, a video of a single mouse, and a YOLO pose model with the nine mouse landmarks Tracker expects. Download `best.pt` from the [v0.3.0 release](https://github.com/MatthewA570/mouse-pose-suite/releases/tag/v0.3.0) or bring your own compatible model. The [model record](docs/model/README.md) documents the released checkpoint and its evaluation.
 
-Clone the repository and open its directory:
+### Install and launch
+
+Clone the repository.
 
 ```sh
 git clone https://github.com/MatthewA570/mouse-pose-suite.git
 cd mouse-pose-suite
 ```
 
-Create a Python 3.10 environment. On macOS or Linux:
+Create and activate a virtual environment on macOS or Linux.
 
 ```sh
 python3.10 -m venv .venv
 source .venv/bin/activate
 ```
 
-On Windows with PowerShell:
+On Windows, use PowerShell.
 
 ```powershell
 py -3.10 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-Install the dependencies and launch the app:
+From the repository root, install the dependencies and launch the app.
 
 ```sh
 python -m pip install -r MouseTrackerV1/mouse_pose_suite/requirements.txt
 python MouseTrackerV1/run_tracker.py
 ```
 
-## Analyze your first video
+### Analyze your first video
 
-1. In **Tracker**, choose **Load Model** and select your pose weights. Choose **Open Video** and select a recording.
+1. In **Tracker**, click **Load Model** and select your weights. Click **Open Video** and select a recording.
 2. Click **Start Analysis**, then press play. Check that the landmarks follow the mouse as it moves and turns.
-3. Select a time interval, choose the annotated video and CSV outputs, and click **Start Export**. Choose a new output folder for the results.
+3. Use **Set as In** and **Set as Out** to choose the export interval. Select **Export Annotated ROI Video** and **Export CSV**, then click **Start Export** and choose a new output folder. Keep **Export Raw ROI Video** selected if you want to open the matching clip in **Edit Analysis Zones** later.
 
-## Other workflows
+## Tools
 
-- **Analyze a folder of videos.** Use **Batch Predict** to process recordings with the same model. For open-field measurements, enable Arena Analysis, mark the four outer corners of the full black square, and enter the periphery width. The **Lab arena** preset defaults to 91 × 91 cm. Choose **Custom** for other dimensions.
-- **Export a trajectory.** In **Edit Analysis Zones**, open the tracking CSV and matching video (use the exported crop for cropped recordings). Choose **Export trajectory PNG…** for a full-recording path in video pixels. The circle marks the first detection, the cross marks the last, and gaps indicate missing tracking.
-- **Export an occupancy heat map.** With the same video and CSV selected, choose **Export occupancy heat map…** and select a destination. The new recording folder contains a PNG and a CSV with frame counts and seconds for every cell. Calibrated arenas use 5 cm cells. Other recordings use 32-pixel cells over the matching video or crop. Coverage is the fraction of recording frames with a detected position inside the plotted area.
-- **Revisit zone assignments.** Open a matching video and tracking CSV in **Edit Analysis Zones** to redraw boundaries and update which zone the mouse occupied in each frame.
-- **Prepare training data.** Use **Label Editor** to correct body landmarks, then **Quality Check** to review outliers and export labeled frames in YOLO pose format.
+| Tool | What you can do |
+| --- | --- |
+| **Tracker** | Analyze a video or webcam feed and export annotated MP4 and per-frame pose CSV. Crop the region of interest or straighten the tabletop before inference. |
+| **Batch Predict** | Process a folder of videos with one model. Check **Enable Arena Analysis** for calibrated distance and Center/Periphery occupancy. |
+| **Edit Analysis Zones** | Pair a tracking CSV with its matching video, redraw zones, and export a trajectory PNG or occupancy heat map. Use the exported raw clip for cropped or trimmed recordings. |
+| **Label Editor** | Correct keypoints in an existing frame annotation project. |
+| **Quality Check** | Review annotation outliers and export frames and labels in YOLO pose format. |
+| **Dataset Merge** | Combine the items in an annotation project into a flat image dataset with combined annotations and split lists. |
 
-The [application guide](MouseTrackerV1/README.md) covers calibration, file formats, keyboard controls, and troubleshooting. The [development environment](docs/tested-environment.txt) lists the package versions used with the project.
+For open-field measurements, choose **Set Up / Load Arena** in **Batch Predict**. Mark the floor corners and enter the periphery width. The **Lab arena** preset uses the outer corners of the full black square and defaults to 91 × 91 cm. Use **Custom** for other dimensions. The [arena calibration guide](MouseTrackerV1/README.md#arena-analysis) covers setup and review.
+
+In **Edit Analysis Zones**, **Export trajectory PNG…** plots the tracked path in video pixels, with gaps for missing detections. **Export occupancy heat map…** saves a PNG and a CSV with frame counts and time in seconds per cell. The heat map uses 5 cm cells for calibrated results and 32 px cells for other recordings.
+
+## Documentation and support
+
+- [Application guide](MouseTrackerV1/README.md) for controls, workflows, file formats, and development.
+- [Troubleshooting](MouseTrackerV1/README.md#troubleshooting) for installation, model, video, and export problems.
+- [Tested environment](docs/tested-environment.txt) for the Python and library versions recorded during development.
+- [GitHub Issues](https://github.com/MatthewA570/mouse-pose-suite/issues) for bug reports and feature requests.
+
+## License
+
+Mouse Pose Suite is released under the [MIT License](LICENSE).
