@@ -8,9 +8,9 @@ import subprocess
 
 import numpy as np
 import torch
-import ultralytics
 import yaml
-from ultralytics import YOLO
+from mouse_pose_suite.common.torch_compat import load_model as YOLO
+import ultralytics
 from evaluate_open_field import (ROOT, DEFAULT_MODEL, DEFAULT_DATA, scan_samples,
     evaluate_sample, prediction_from_result, summarize, write_csv, parse_label)
 

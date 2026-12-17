@@ -1,6 +1,8 @@
 """Open-field calibration and chronological measurements; no GUI/model dependency."""
 from pathlib import Path
 import csv
+from .files import atomic_text
+from .pose_csv import spreadsheet_cell
 import json
 import math
 import cv2
@@ -412,9 +414,8 @@ def write_summary(path, rows):
         return
     keys = list(dict.fromkeys(k for row in rows for k in row))
     path = Path(path)
-    temp = path.with_suffix(path.suffix+'.part')
-    with temp.open('w', newline='', encoding='utf-8') as f:
+    with atomic_text(path) as f:
         writer = csv.DictWriter(f, fieldnames=keys)
-        writer.writeheader()
-        writer.writerows(rows)
-    temp.replace(path)
+        writer.writerow({key: spreadsheet_cell(key) for key in keys})
+        for row in rows:
+            writer.writerow({key: spreadsheet_cell(value) for key, value in row.items()})

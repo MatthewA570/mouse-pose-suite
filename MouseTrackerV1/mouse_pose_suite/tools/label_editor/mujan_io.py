@@ -3,21 +3,20 @@ from __future__ import annotations
 import copy
 import math
 import json
-import os
-import tempfile
+from ...common.files import atomic_text, reject_link
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 
 def _records_from_payload(payload) -> List[dict]:
-    if isinstance(payload, list):
-        return [r for r in payload if isinstance(r, dict)]
     if isinstance(payload, dict):
         for key in ("annotations", "records", "items", "frames"):
-            value = payload.get(key)
-            if isinstance(value, list):
-                return [r for r in value if isinstance(r, dict)]
-    return []
+            if isinstance(payload.get(key), list):
+                payload = payload[key]
+                break
+    if not isinstance(payload, list) or not all(isinstance(r, dict) for r in payload):
+        raise ValueError("Expected a list of annotation records")
+    return payload
 
 
 def load_annotations(path: str | Path) -> List[dict]:
@@ -31,23 +30,19 @@ def atomic_save_annotations(path: str | Path, records: Sequence[dict]) -> None:
     """Atomically persist MUJAN records as the canonical top-level list."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(list(records), f, ensure_ascii=False, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, path)
-    finally:
-        try:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
-        except OSError:
-            pass
+    with atomic_text(path) as f:
+        json.dump(list(records), f, ensure_ascii=False, indent=2)
 
 
 def record_filename(record: dict) -> str:
-    return str(record.get("filename") or record.get("image") or record.get("file_name") or "")
+    name = record.get("filename") or record.get("image") or record.get("file_name") or ""
+    if not isinstance(name, str) or name in (".", "..") or any(c in name for c in "/\\:\0\r\n"):
+        raise ValueError(f"Expected a frame filename, got {name!r}")
+    return name
+
+
+def frame_path(frames: Path, record: dict) -> Path:
+    return reject_link(frames / record_filename(record))
 
 
 def record_labels(record: dict) -> List[str]:

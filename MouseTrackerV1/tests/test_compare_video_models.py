@@ -69,7 +69,7 @@ def test_no_old_misses_and_mismatched_or_empty_audits(tmp_path):
 
 
 def test_folder_cli_exports_only_new_misses_and_keeps_duplicate_stems(tmp_path, monkeypatch):
-    import ultralytics
+    from mouse_pose_suite.common import torch_compat
     videos = tmp_path / "videos"; (videos / "nested").mkdir(parents=True)
     for path in (videos / "clip.mp4", videos / "nested/clip.mp4"):
         writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10, (64, 48))
@@ -94,7 +94,7 @@ def test_folder_cli_exports_only_new_misses_and_keeps_duplicate_stems(tmp_path, 
         def predict(self, frames, **kwargs):
             return [found if (frame.mean() > 50) != self.new else empty for frame in frames]
 
-    monkeypatch.setattr(ultralytics, "YOLO", Model)
+    monkeypatch.setattr(torch_compat, "load_model", Model)
     monkeypatch.setattr(video_audit, "prediction_from_result", lambda result: result)
     output = tmp_path / "comparison"
     monkeypatch.setattr(sys, "argv", ["compare_video_models.py", "--videos", str(videos),

@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
 
-from .mujan_io import atomic_save_annotations, load_annotations, record_filename
+from ...common.files import reject_link
+from .mujan_io import frame_path, atomic_save_annotations, load_annotations, record_filename
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
@@ -20,10 +21,10 @@ class ProjectItem:
     def image_path(self, record: dict, index: int = 0) -> Path:
         name = record_filename(record)
         if name:
-            p = self.frames_dir / name
+            p = frame_path(self.frames_dir, record)
             if p.exists():
                 return p
-        images = sorted((p for p in self.frames_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS), key=lambda p: p.name.lower()) if self.frames_dir.is_dir() else []
+        images = sorted((p for p in self.frames_dir.iterdir() if not p.is_symlink() and p.is_file() and p.suffix.lower() in IMAGE_EXTS), key=lambda p: p.name.lower()) if self.frames_dir.is_dir() else []
         if images:
             return images[min(max(index, 0), len(images) - 1)]
         return self.frames_dir / name
@@ -50,10 +51,10 @@ class LabelProject:
             frames = p / "frames"
             ann = p / "annotations.json"
             if frames.is_dir() and ann.is_file():
-                try:
-                    records = load_annotations(ann)
-                except Exception:
-                    records = []
+                reject_link(frames)
+                records = load_annotations(reject_link(ann))
+                for record in records:
+                    frame_path(frames, record)
                 self.items.append(ProjectItem(p.name, p, frames, ann, records))
 
     def save_all(self) -> None:

@@ -1,6 +1,7 @@
 PyQt5
 opencv-python
 numpy
-ultralytics
-torch
+ultralytics>=8.4.123
+torch>=2.6
 matplotlib
+PyYAML

@@ -164,7 +164,7 @@ def main():
         parser.error("No supported videos found")
     if args.output.exists():
         parser.error("Output folder already exists; choose a new --output to preserve previous results")
-    from ultralytics import YOLO
+    from mouse_pose_suite.common.torch_compat import load_model as YOLO
     import ultralytics
     import torch
     models = {"old": YOLO(str(args.old_model)), "new": YOLO(str(args.new_model))}

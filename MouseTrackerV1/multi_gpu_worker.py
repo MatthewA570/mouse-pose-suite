@@ -1009,7 +1009,7 @@ def gpu_process_main(
             os.environ["CUDA_VISIBLE_DEVICES"] = cuda_token
 
         import torch
-        from ultralytics import YOLO
+        from mouse_pose_suite.common.torch_compat import load_model as YOLO
 
         if kind == "cuda":
             if not torch.cuda.is_available():

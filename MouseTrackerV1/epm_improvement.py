@@ -20,7 +20,7 @@ from evaluate_open_field import (
     parse_label, prediction_from_result, scan_samples,
 )
 from mouse_pose_suite.common.labels import SCHEMA_9
-from mouse_pose_suite.tools.label_editor.mujan_io import get_bbox, mouse_keys
+from mouse_pose_suite.tools.label_editor.mujan_io import frame_path, get_bbox, mouse_keys
 from mouse_pose_suite.tools.label_editor.project import LabelProject
 from mouse_pose_suite.tools.quality_check.convert import _yolo_line
 
@@ -238,7 +238,7 @@ def build(out):
             source = expected[item.item_id]
             if any(record[k] != source[k] for k in ("split", "rat", "condition")) or record["source"] != item.item_id:
                 raise ValueError("Recording assignment changed in annotations")
-            image = item.frames_dir / record["filename"]
+            image = frame_path(item.frames_dir, record)
             if sha(image) != record["image_sha256"]:
                 raise ValueError(f"Prepared frame changed: {image}")
             line = reviewed_line(record)
@@ -311,7 +311,7 @@ def device(requested=None):
 
 
 def evaluate(out, model_path, split, name, requested_device=None, batch=2):
-    from ultralytics import YOLO
+    from mouse_pose_suite.common.torch_compat import load_model as YOLO
     import torch
     import ultralytics
     destination = out / "evaluations" / name
@@ -403,7 +403,7 @@ def comparison(before, after, require_recovery=True):
 
 
 def train(out, requested_device, batch, epochs):
-    from ultralytics import YOLO
+    from mouse_pose_suite.common.torch_compat import load_model as YOLO
     import torch
     import ultralytics
     selected_device = device(requested_device)
@@ -495,7 +495,7 @@ def test(out, requested_device, batch):
 
 
 def sequences(out, requested_device, batch):
-    from ultralytics import YOLO
+    from mouse_pose_suite.common.torch_compat import load_model as YOLO
     from evaluate_open_field_video import audit_video
     test_report = json.loads((out / "test_comparison.json").read_text())
     if not test_report["passed"]:

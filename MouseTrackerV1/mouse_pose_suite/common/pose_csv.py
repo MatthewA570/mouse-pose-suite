@@ -17,3 +17,16 @@ def keypoint_csv_values(kxy, kcf):
         else:
             values.extend((float("nan"),) * 3)
     return values
+
+
+def spreadsheet_cell(value):
+    if isinstance(value, str) and value.lstrip(" ").startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
+        # DictReader returns numbers as strings too.
+        if value.startswith(("+", "-")):
+            try:
+                float(value)
+                return value
+            except ValueError:
+                pass
+        return "'" + value
+    return value

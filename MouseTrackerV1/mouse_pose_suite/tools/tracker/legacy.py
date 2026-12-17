@@ -38,9 +38,9 @@ for k in [
 
 import cv2
 import numpy as np
-from ultralytics import YOLO
+from mouse_pose_suite.common.torch_compat import load_model as YOLO
 
-from ...common.pose_csv import KPT_CSV_HEADER, keypoint_csv_values
+from ...common.pose_csv import KPT_CSV_HEADER, keypoint_csv_values, spreadsheet_cell
 
 PYQT_VER = 5
 try:
@@ -2186,7 +2186,7 @@ class BatchExportWorker(QThread):
                 if zone_calibration:
                     header.append("zone_calibration")
                 header.extend(KPT_CSV_HEADER)
-                w.writerow(header);w.writerows(rows)
+                w.writerow(header);w.writerows(map(spreadsheet_cell, row) for row in rows)
         self.progressChanged.emit(100);self.doneSignal.emit("\n".join(["Export completed:"]+outputs))
 
 
@@ -4036,7 +4036,7 @@ class MainWindow(QWidget):
                 if self.recording_zones:h.append("zone")
                 if self.recording_standing_settings.get("enabled",False):h += ["nose_neck_dist_px","neck_pelvis_dist_px","pelvis_tail_dist_px","max_bend_angle_deg","standing_score","standing_probability_percent","standing","posture"]
                 h.extend(KPT_CSV_HEADER)
-                w.writerow(h);w.writerows(self.recording_csv_rows)
+                w.writerow(h);w.writerows(map(spreadsheet_cell, row) for row in self.recording_csv_rows)
         self.recording_active=False;self.preview.set_recording(False,0);self.recording_export_raw=self.recording_export_annotated=self.recording_export_csv=False;self.recording_csv_rows=[];self.recording_zones=[];self.recording_frame_count=0;self.set_export_busy(False)
     def cancel_export(self):
         if self.recording_active:self.stop_recording_session(True)

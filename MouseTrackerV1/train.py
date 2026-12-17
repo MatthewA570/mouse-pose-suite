@@ -1,4 +1,4 @@
-from ultralytics import YOLO
+from mouse_pose_suite.common.torch_compat import load_model as YOLO
 
 if __name__ == '__main__':
     model = YOLO("yolo26x-pose.pt")

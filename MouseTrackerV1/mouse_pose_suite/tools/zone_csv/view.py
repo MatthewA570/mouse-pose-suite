@@ -22,6 +22,7 @@ from PyQt5.QtWidgets import (
 )
 
 from ...common.arena import Calibration
+from ...common.pose_csv import spreadsheet_cell
 from ...common.arena_dialog import ArenaDialog
 from ..tracker.legacy import (
     AnalysisZone, RegionEditDialog, RoiVideoCanvas, ZoneLayerTree,
@@ -320,7 +321,7 @@ def apply_zones_to_csv(csv_path: Path, zones: List[AnalysisZone], output_path: O
                     fieldnames=fields,
                     extrasaction="ignore",
                 )
-                writer.writeheader()
+                writer.writerow({key: spreadsheet_cell(key) for key in fields})
 
                 first_row = True
                 for row in reader:
@@ -365,7 +366,7 @@ def apply_zones_to_csv(csv_path: Path, zones: List[AnalysisZone], output_path: O
                                 assigned += 1
 
                     counts[row[ZONE_COL]] += 1
-                    writer.writerow(row)
+                    writer.writerow({key: spreadsheet_cell(value) for key, value in row.items()})
 
         total = sum(counts.values())
         valid = total - counts["Missing"]
@@ -376,7 +377,7 @@ def apply_zones_to_csv(csv_path: Path, zones: List[AnalysisZone], output_path: O
             writer = csv.DictWriter(dst, fieldnames=["zone", "frames", "time_sec", "percent_valid", "percent_analyzed"])
             writer.writeheader()
             for label, count in counts.items():
-                writer.writerow(dict(zone=label, frames=count, time_sec=count / fps,
+                writer.writerow(dict(zone=spreadsheet_cell(label), frames=count, time_sec=count / fps,
                                      percent_valid=100 * count / valid if valid and label != "Missing" else "",
                                      percent_analyzed=100 * count / total if total else ""))
         os.replace(tmp, destination)
@@ -477,7 +478,10 @@ class CsvOverlayStore:
                     f("speed_px_s", 0.0), f("box_conf", 0.0), str(row.get("zone", "") or ""), kp, arena_xy,
                 ))
 
+        # Legacy clips use source offsets. Bound empty slots without discarding those offsets.
         n = max(self.frame_count, max_idx + 1, 1)
+        if n > len(rows) + 1_000_000:
+            raise ValueError("Frame range exceeds the CSV by more than one million frames.")
         self.detected = np.zeros((n,), dtype=np.bool_)
         self.center = np.full((n, 2), np.nan, dtype=np.float32)
         self.arena_center = np.full((n, 2), np.nan) if has_arena else None

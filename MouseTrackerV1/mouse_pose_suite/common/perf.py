@@ -21,7 +21,7 @@ class PaintThrottle:
 class SharedModelRegistry:
     def __init__(self): self._lock=Lock(); self._models={}
     def get_or_load(self,path:str):
-        from ultralytics import YOLO
+        from mouse_pose_suite.common.torch_compat import load_model as YOLO
         if not path:return None
         with self._lock:
             if path not in self._models:self._models[path]=YOLO(path)

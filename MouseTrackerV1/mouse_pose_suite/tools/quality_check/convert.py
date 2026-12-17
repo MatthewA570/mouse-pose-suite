@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, List, Sequence, Tuple
 
+from ...common.files import atomic_text, reject_link
 from ..label_editor.mujan_io import get_bbox, get_point, get_visibility, mouse_keys, record_labels
 
 
@@ -62,6 +63,7 @@ def export_yolo_pose(samples: Sequence[ExportSample], output_dir: str|Path, trai
     out=Path(output_dir).expanduser().resolve(); out.mkdir(parents=True,exist_ok=True)
     usable=[]
     for s in samples:
+        if s.image_path.is_symlink(): raise ValueError("Linked frame file")
         if not s.image_path.is_file():continue
         if "observation" in s.record:
             if not s.record.get("reviewed") or s.record["observation"] in ("uncertain", "hidden"):
@@ -85,12 +87,16 @@ def export_yolo_pose(samples: Sequence[ExportSample], output_dir: str|Path, trai
         assigned=[("train",x) for x in usable[:nt]] + [("val",x) for x in usable[nt:nt+nv]] + [("test",x) for x in usable[nt+nv:]]
     counts={"train":0,"val":0,"test":0}
     for split,(sample,lines) in assigned:
-        img_dir=out/"images"/split; lab_dir=out/"labels"/split; img_dir.mkdir(parents=True,exist_ok=True); lab_dir.mkdir(parents=True,exist_ok=True)
+        img_dir=reject_link(out/"images"/split); lab_dir=reject_link(out/"labels"/split); img_dir.mkdir(parents=True,exist_ok=True); lab_dir.mkdir(parents=True,exist_ok=True)
         name=sample.image_path.name; dst=img_dir/name; stem=Path(name).stem; k=1
-        while dst.exists(): dst=img_dir/f"{stem}_{k:03d}{sample.image_path.suffix}"; k+=1
-        shutil.copy2(sample.image_path,dst); (lab_dir/(dst.stem+".txt")).write_text("\n".join(lines)+("\n" if lines else ""),encoding="utf-8"); counts[split]+=1
+        while dst.exists() or (lab_dir/(dst.stem+".txt")).exists(): dst=img_dir/f"{stem}_{k:03d}{sample.image_path.suffix}"; k+=1
+        shutil.copy2(sample.image_path,reject_link(dst))
+        with atomic_text(lab_dir/(dst.stem+".txt")) as f:
+            f.writelines(line+"\n" for line in lines)
+        counts[split]+=1
     yaml=(f'path: "{out.as_posix()}"\ntrain: images/train\nval: images/val\ntest: images/test\n'
           f'kpt_shape: [{keypoint_count}, 3]\n'
           'names:\n  0: mouse\n')
-    (out/"data.yaml").write_text(yaml,encoding="utf-8")
+    with atomic_text(out/"data.yaml") as f:
+        f.write(yaml)
     return {"output":str(out),"counts":counts,"total":sum(counts.values()),"keypoints":keypoint_count}

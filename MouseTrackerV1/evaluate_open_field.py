@@ -389,7 +389,7 @@ def main(argv=None) -> int:
     if not samples:
         raise SystemExit("No open-field samples found")
 
-    from ultralytics import YOLO
+    from mouse_pose_suite.common.torch_compat import load_model as YOLO
 
     model = YOLO(str(args.model))
     rows, artifacts = [], {}

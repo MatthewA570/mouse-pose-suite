@@ -475,3 +475,20 @@ def test_oft_grid_center_and_configuration_round_trip(tmp_path, monkeypatch, ctx
     assert view.calibration is None and view.canvas.zones[0].zone_id == existing.zone_id
     view.cleanup()
     view.deleteLater()
+
+
+def test_overlay_rejects_excessive_offsets(tmp_path):
+    path = tmp_path / "frames.csv"
+    write_csv(path, [dict(frame_idx=1_000_002)])
+    with pytest.raises(ValueError, match="Frame range"):
+        zones.CsvOverlayStore(path)
+
+
+def test_zone_exports_escape_text_but_keep_layout(tmp_path):
+    path = tmp_path / "frames.csv"
+    write_csv(path, [dict(frame_idx=0, center_x=5, center_y=5, note="+text")])
+    zones.apply_zones_to_csv(path, [rectangle("=1+1")], fps=30)
+    row = read_csv(path)[0]
+    assert row["zone"] == "'=1+1" and row["note"] == "'+text"
+    assert zones.load_zone_layout_from_csv(path)[0].label == "=1+1"
+    assert "'=1+1" in {r["zone"] for r in read_csv(zones.zone_summary_path(path))}

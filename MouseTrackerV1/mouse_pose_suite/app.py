@@ -6,8 +6,6 @@ Run with::
 """
 from __future__ import annotations
 import sys
-from .common.torch_compat import apply as _apply_torch_compat
-_apply_torch_compat()
 from PyQt5.QtWidgets import QApplication
 from .common.styles import apply_global_style
 from .context import AppContext

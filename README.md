@@ -36,6 +36,10 @@ python -m pip install -r MouseTrackerV1/mouse_pose_suite/requirements.txt
 python MouseTrackerV1/run_tracker.py
 ```
 
+**Before opening a third-party model, read [how to verify it and what the loader protects](docs/security-review.md).**
+
+Use trusted local model files. The suite checks the [published SHA-256](docs/model/README.md) for `MouseTrackerV1/best.pt`. Save custom checkpoints elsewhere and verify them with their provider. Restricted PyTorch loading is enabled and Ultralytics package auto-installation is disabled. For `train.py`, place `yolo26x-pose.pt` in the working directory before starting training.
+
 ### Analyze your first video
 
 1. In **Tracker**, click **Load Model** and select your weights. Click **Open Video** and select a recording.

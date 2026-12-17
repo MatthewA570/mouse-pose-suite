@@ -216,7 +216,7 @@ def main() -> None:
     for video in args.videos:
         if not video.is_file():
             parser.error(f"Video not found: {video}")
-    from ultralytics import YOLO
+    from mouse_pose_suite.common.torch_compat import load_model as YOLO
 
     model = YOLO(str(args.model))
     for video in args.videos:
