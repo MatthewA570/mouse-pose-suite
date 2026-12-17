@@ -1,0 +1,11 @@
+minimum_pre_commit_version: "4.6.0"
+repos:
+  - repo: local
+    hooks:
+      - id: mouse-pose-quality
+        name: Check staged Python and repository files
+        language: unsupported
+        entry: python scripts/quality.py --staged --quick
+        pass_filenames: false
+        always_run: true
+        verbose: true
