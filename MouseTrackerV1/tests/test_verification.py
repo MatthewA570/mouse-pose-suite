@@ -1,4 +1,4 @@
-"""Exercise the same offscreen command an agent runs in a clean process."""
+"""Run the desktop verification command in a clean process."""
 
 import csv
 import json
@@ -8,8 +8,9 @@ from pathlib import Path
 
 import pytest
 
-SKILL = Path(__file__).resolve().parents[2] / ".agents" / "skills" / "verify-mouse-pose"
-CONTROL = SKILL / "scripts" / "control.py"
+ROOT = Path(__file__).resolve().parents[2]
+FEATURES = ROOT / "docs" / "verification"
+CONTROL = ROOT / "scripts" / "verification" / "control.py"
 
 
 def test_verification_journey(tmp_path, monkeypatch):
@@ -28,11 +29,11 @@ def test_verification_journey(tmp_path, monkeypatch):
     assert report["ok"] and report["results"]["mapped_seconds"] == pytest.approx(0.5)
     assert report["results"]["arena"]["distance_cm"] == pytest.approx(13)
     assert report["calibration"] == "Approved: 64 × 48 cm; border 8 cm"
-    mapped = {p.stem for p in (SKILL / "features").glob("*.md") if p.name != "README.md"}
+    mapped = {p.stem for p in FEATURES.glob("*.md") if p.name != "README.md"}
     assert mapped == set(report["tabs"])
     for tab in report["tabs"]:
         assert (evidence / f"{tab}.png").stat().st_size > 0
-        assert (SKILL / "features" / f"{tab}.md").is_file()
+        assert (FEATURES / f"{tab}.md").is_file()
     for name in (
         "arena",
         "approved",

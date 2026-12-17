@@ -14,7 +14,7 @@ Tracker opens on launch. Use its top tab to return.
 
 Preconditions: The generated six-frame clip needs no checkpoint. Use a trusted local model for the separate integration run.
 
-Run `python .agents/skills/verify-mouse-pose/scripts/control.py tracker`. Compare loaded.png with analysis.png and playback.png. Check before-export.png for all three selections and export.png for completion. The report must show five detections, one missing frame and 13 cm after arena smoothing. Check handoff.png for the same clip and CSV.
+Run `python scripts/verification/control.py tracker`. Compare loaded.png with analysis.png and playback.png. Check before-export.png for all three selections and export.png for completion. The report must show five detections, one missing frame and 13 cm after arena smoothing. Check handoff.png for the same clip and CSV.
 
 ## Gotchas
 

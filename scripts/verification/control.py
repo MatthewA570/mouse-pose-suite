@@ -12,7 +12,7 @@ from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "MouseTrackerV1"))
 
 
@@ -39,7 +39,7 @@ def drive(args, out, report):
         require,
     )
 
-    app = QApplication(["verify-mouse-pose"])
+    app = QApplication(["desktop-verification"])
     app.setApplicationName("Mouse Pose Suite")
     apply_global_style(app)
     window = MainWindow(AppContext())

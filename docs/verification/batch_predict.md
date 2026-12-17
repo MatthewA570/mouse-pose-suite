@@ -14,7 +14,7 @@ Select Batch Predict in the top bar. Choose Set Up / Load Arena for calibration.
 
 Preconditions: Calibration runs without weights. Full prediction requires trusted local weights. The command generates a six-frame marker clip and fresh input and output folders.
 
-Run `python .agents/skills/verify-mouse-pose/scripts/control.py batch`. Inspect arena.png and approved.png. The loaded floor measures 64 by 48 cm with an 8 cm border.
+Run `python scripts/verification/control.py batch`. Inspect arena.png and approved.png. The loaded floor measures 64 by 48 cm with an 8 cm border.
 
 Add `--model MouseTrackerV1/best.pt` to run prediction. Inspect completed.png and batch-handoff.png. The command compares frame indices, elapsed time, zone totals and distance in batch-output/markers_CSV.csv with arena_batch_summary.csv.
 

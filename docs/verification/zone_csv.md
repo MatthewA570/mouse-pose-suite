@@ -14,7 +14,7 @@ Use Edit Analysis Zones on the top bar, after a Tracker export, or from Batch Pr
 
 Preconditions: Use the matching raw clip when the source was cropped or trimmed.
 
-Run `python .agents/skills/verify-mouse-pose/scripts/control.py tracker`. The Tracker button opens the exported pair. Inspect handoff.png and markers_occupancy/markers_occupancy.png. The CSV must have 80 cells, five with 0.1 seconds each. For direct tab access run the tabs check. From MouseTrackerV1 run `python -m pytest tests/test_occupancy.py tests/test_zone_configurations.py`.
+Run `python scripts/verification/control.py tracker`. The Tracker button opens the exported pair. Inspect handoff.png and markers_occupancy/markers_occupancy.png. The CSV must have 80 cells, five with 0.1 seconds each. For direct tab access run the tabs check. From MouseTrackerV1 run `python -m pytest tests/test_occupancy.py tests/test_zone_configurations.py`.
 
 ## Gotchas
 

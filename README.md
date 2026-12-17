@@ -66,11 +66,19 @@ In **Edit Analysis Zones**, **Export trajectory PNG…** plots the tracked path 
 With the app environment active, run these commands from the repository root.
 
 ```sh
-python .agents/skills/verify-mouse-pose/scripts/control.py doctor
-python .agents/skills/verify-mouse-pose/scripts/control.py all
+python scripts/verification/control.py doctor
+python scripts/verification/control.py all
 ```
 
-The offscreen check opens all six tools, confirms a Batch Predict calibration, tracks a synthetic marker, verifies CSV and video exports, and checks the zone editor's heat map. It needs no model download. The JSON report points to screenshots and outputs under `output/verification/`. See the [verification skill](.agents/skills/verify-mouse-pose/SKILL.md) for real model checks and the [feature map](.agents/skills/verify-mouse-pose/features/README.md) for coverage.
+The offscreen check opens all six tools, confirms a Batch Predict calibration, tracks a synthetic marker, verifies CSV and video exports, and checks the zone editor's heat map. It needs no model download. The JSON report points to screenshots and outputs under `output/verification/`. The [feature map](docs/verification/README.md) describes coverage for each tool.
+
+To test the model loader and inference workers, use a trusted checkpoint and a short recording.
+
+```sh
+python scripts/verification/control.py tracker --model path/to/model.pt --video path/to/clip.mp4
+```
+
+This check can pass with zero detections. Use independently labeled recordings to measure accuracy.
 
 For development, install the quality tools in the same environment and run the checks against the intended base.
 

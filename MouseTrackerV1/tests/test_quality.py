@@ -55,10 +55,10 @@ def test_lint_debt_can_shrink_but_not_grow(repo):
     assert "S110" in run(*CHECK, "--quick", expect=1)
 
 
-def test_type_error_in_hidden_skill_and_invalid_base(repo):
-    skill = repo / ".agents/skills/example/scripts"
-    skill.mkdir(parents=True)
-    (skill / "helper.py").write_text('frames: int = "one"\n')
+def test_type_error_in_verification_script_and_invalid_base(repo):
+    verification = repo / "scripts/verification"
+    verification.mkdir()
+    (verification / "helper.py").write_text('frames: int = "one"\n')
     assert "reportAssignmentType" in run(*CHECK, expect=1)
     run(*CHECK, "--base", "missing-ref", expect=2)
 
