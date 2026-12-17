@@ -1,0 +1,33 @@
+[tool.pytest.ini_options]
+testpaths = ["MouseTrackerV1/tests"]
+pythonpath = ["MouseTrackerV1"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["MouseTrackerV1", ".agents/skills/verify-mouse-pose/scripts"]
+
+[tool.ruff.lint]
+select = [
+    "E9", "E722", "F63", "F7", "F811", "F82",
+    "ERA001", "PGH003", "PGH004", "RUF100",
+    "S301", "S307", "S506", "S602", "TID251",
+]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"ultralytics.YOLO".msg = "Use mouse_pose_suite.common.torch_compat.load_model."
+"ultralytics.models".msg = "Load models through mouse_pose_suite.common.torch_compat."
+"torch.load".msg = "Use mouse_pose_suite.common.torch_compat.load_model."
+"torch.serialization.load".msg = "Use mouse_pose_suite.common.torch_compat.load_model."
+"torch.jit.load".msg = "Use mouse_pose_suite.common.torch_compat.load_model."
+
+[tool.ruff.lint.per-file-ignores]
+"MouseTrackerV1/mouse_pose_suite/common/torch_compat.py" = ["TID251"]
+
+[tool.pyright]
+pythonVersion = "3.10"
+typeCheckingMode = "basic"
+extraPaths = ["MouseTrackerV1", ".agents/skills/verify-mouse-pose/scripts"]
+include = ["MouseTrackerV1", "scripts", ".agents/skills"]
+exclude = ["**/__pycache__", "**/node_modules", "**/.venv"]
+enableTypeIgnoreComments = false

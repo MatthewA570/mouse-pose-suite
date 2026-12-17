@@ -61,6 +61,25 @@ For open-field measurements, choose **Set Up / Load Arena** in **Batch Predict**
 
 In **Edit Analysis Zones**, **Export trajectory PNG…** plots the tracked path in video pixels, with gaps for missing detections. **Export occupancy heat map…** saves a PNG and a CSV with frame counts and time in seconds per cell. The heat map uses 5 cm cells for calibrated results and 32 px cells for other recordings.
 
+## Verify the desktop app
+
+With the app environment active, run these commands from the repository root.
+
+```sh
+python .agents/skills/verify-mouse-pose/scripts/control.py doctor
+python .agents/skills/verify-mouse-pose/scripts/control.py all
+```
+
+The offscreen check opens all six tools, confirms a Batch Predict calibration, tracks a synthetic marker, verifies CSV and video exports, and checks the zone editor's heat map. It needs no model download. The JSON report points to screenshots and outputs under `output/verification/`. See the [verification skill](.agents/skills/verify-mouse-pose/SKILL.md) for real model checks and the [feature map](.agents/skills/verify-mouse-pose/features/README.md) for coverage.
+
+For development, install the quality tools in the same environment and run the checks against the intended base.
+
+```sh
+python -m pip install -r requirements-dev.txt
+python scripts/quality.py --base origin/main
+QT_QPA_PLATFORM=offscreen python -m pytest -q
+```
+
 ## Documentation and support
 
 - [Application guide](MouseTrackerV1/README.md) for controls, workflows, file formats, and development.
