@@ -5,7 +5,8 @@ import cv2
 import numpy as np
 from PyQt5.QtCore import Qt, QSettings, QThread, pyqtSignal
 from PyQt5.QtGui import QImage, QPixmap
-from PyQt5.QtWidgets import QCheckBox, QComboBox, QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QDoubleSpinBox, QFileDialog, QMessageBox, QWidget
+from PyQt5.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QDoubleSpinBox, QFileDialog, QMessageBox, QGridLayout, QGroupBox, QSizePolicy, QWidget
+from .fields import Dropdown, Switch
 from .arena import LAB_SIDE_CM, ArenaCrop, Calibration, background, check_crop_stability, crop_calibration_for_video, detect, source_signature
 
 
@@ -36,18 +37,33 @@ class BackgroundLoader(QThread):
 class CornerCanvas(QLabel):
     def __init__(self):
         super().__init__()
-        self.setFixedSize(800, 520)
-        self.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.setMinimumSize(320, 220)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.overlay = None
         self.frame = None
         self.points = []
         self.drag = None
         self.changed = lambda: None
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.render(self.overlay)
+
+    def frame_position(self, event):
+        pixmap = self.pixmap()
+        if pixmap is None or self.frame is None:
+            return None
+        size = np.asarray(self.frame.shape[1::-1])
+        shown = np.array([pixmap.width(), pixmap.height()])
+        origin = (np.array([self.width(), self.height()]) - shown) // 2
+        point = np.array([event.x(), event.y()]) - origin
+        return np.clip(point * size / shown, 0, size - 1)
+
     def mousePressEvent(self, event):
-        if self.frame is None:
+        p = self.frame_position(event)
+        if p is None:
             return
-        p = np.array([event.x(), event.y()], float)/self.scale
-        p = np.clip(p, [0,0], np.array(self.frame.shape[1::-1])-1)
         if len(self.points) < 4:
             self.points.append(p)
         else:
@@ -56,9 +72,8 @@ class CornerCanvas(QLabel):
         self.changed()
 
     def mouseMoveEvent(self, event):
-        if self.drag is not None:
-            p = np.array([event.x(), event.y()], float)/self.scale
-            self.points[self.drag] = np.clip(p, [0,0], np.array(self.frame.shape[1::-1])-1)
+        if self.drag is not None and (point := self.frame_position(event)) is not None:
+            self.points[self.drag] = point
             self.changed()
 
     def mouseReleaseEvent(self, event):
@@ -67,14 +82,15 @@ class CornerCanvas(QLabel):
     def render(self, cal=None):
         if self.frame is None:
             return
+        self.overlay = cal
         frame = self.frame.copy()
         if cal:
             cal.draw(frame)
         for i, p in enumerate(self.points):
             cv2.circle(frame, tuple(np.asarray(p, int)), 7, (0,100,255), -1)
             cv2.putText(frame, str(i+1), tuple(np.asarray(p, int)+10), 0, .7, (0,100,255), 2)
-        self.scale = min(800/frame.shape[1], 520/frame.shape[0])
-        rgb = cv2.cvtColor(cv2.resize(frame, None, fx=self.scale, fy=self.scale), cv2.COLOR_BGR2RGB)
+        scale = min(self.width() / frame.shape[1], self.height() / frame.shape[0])
+        rgb = cv2.cvtColor(cv2.resize(frame, None, fx=scale, fy=scale), cv2.COLOR_BGR2RGB)
         self.setPixmap(QPixmap.fromImage(QImage(rgb.data, rgb.shape[1], rgb.shape[0], rgb.strides[0], QImage.Format_RGB888).copy()))
 
 
@@ -91,66 +107,108 @@ class ArenaDialog(QDialog):
         self.segments = []
         self.preview_frames = []
         layout = QVBoxLayout(self)
-        row = QHBoxLayout()
-        for title, callback in [('Choose Video', self.choose_video), ('Detect Arena', self.detect_arena), ('Place Corners', self.clear), ('Load', self.load), ('Save', self.save), ('Confirm', self.confirm)]:
-            if fixed_video and title == "Choose Video":
-                continue
-            button = QPushButton(title); button.clicked.connect(callback); row.addWidget(button)
-        layout.addLayout(row)
-        crop_row = QHBoxLayout()
-        self.crop_enabled = QCheckBox('Crop and straighten for prediction')
-        crop_row.addWidget(self.crop_enabled)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
+        self.editor = QWidget()
+        layout.addWidget(self.editor, 1)
+        body = QGridLayout(self.editor)
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(16)
+        body.setColumnStretch(0, 1)
+        body.setRowStretch(1, 1)
+
+        def action(title, callback):
+            button = QPushButton(title)
+            button.clicked.connect(callback)
+            return button
+
+        toolbar = QHBoxLayout()
+        toolbar.setSpacing(8)
+        if not fixed_video:
+            toolbar.addWidget(action("Choose Video", self.choose_video))
+        toolbar.addWidget(action("Detect Arena", self.detect_arena))
+        toolbar.addWidget(action("Place Corners", self.clear))
+        toolbar.addStretch()
+        body.addLayout(toolbar, 0, 0)
+        self.canvas = CornerCanvas()
+        self.canvas.changed = self.refresh
+        body.addWidget(self.canvas, 1, 0)
+        self.guide = QLabel()
+        self.guide.setObjectName("muted")
+        self.guide.setWordWrap(True)
+        body.addWidget(self.guide, 2, 0)
+
+        inspector = QVBoxLayout()
+        inspector.setSpacing(12)
+        body.addLayout(inspector, 0, 1, 3, 1)
+        dimensions = QGroupBox("Arena")
+        form = QGridLayout(dimensions)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setSpacing(12)
+        self.preset = Dropdown()
+        self.preset.addItem("Lab arena", "lab")
+        self.preset.addItem("Custom", "custom")
+        form.addWidget(self.preset, 0, 0, 1, 2)
+        self.spins = []
+        for row, name in enumerate(("Width", "Height", "Periphery width"), 1):
+            spin = QDoubleSpinBox()
+            spin.setRange(0, 10000)
+            spin.setDecimals(2)
+            spin.setSuffix(" cm")
+            spin.valueChanged.connect(self.refresh)
+            label = QLabel(name)
+            label.setBuddy(spin)
+            form.addWidget(label, row, 0)
+            form.addWidget(spin, row, 1)
+            self.spins.append(spin)
+        inspector.addWidget(dimensions)
+        crop = QGroupBox("Tabletop crop")
+        controls = QGridLayout(crop)
+        controls.setContentsMargins(0, 0, 0, 0)
+        controls.setSpacing(12)
+        self.crop_enabled = Switch("Crop and straighten for prediction")
+        controls.addWidget(self.crop_enabled, 0, 0, 1, 2)
         self.crop_padding = QDoubleSpinBox()
         self.crop_padding.setRange(0, 50)
         self.crop_padding.setDecimals(1)
-        self.crop_padding.setValue((calibration or {}).get('crop_padding', 10))
-        self.crop_enabled.setChecked('crop_padding' in (calibration or {}))
-        self.crop_padding.setSuffix('%')
-        padding_label = QLabel('Padding per side')
+        self.crop_padding.setValue((calibration or {}).get("crop_padding", 10))
+        self.crop_enabled.setChecked("crop_padding" in (calibration or {}))
+        self.crop_padding.setSuffix("%")
+        padding_label = QLabel("Padding per side")
         padding_label.setBuddy(self.crop_padding)
-        crop_row.addWidget(padding_label)
-        crop_row.addWidget(self.crop_padding)
-        crop_preview = QPushButton('Preview Crop')
-        crop_preview.clicked.connect(self.preview_crop)
-        crop_row.addWidget(crop_preview)
-        layout.addLayout(crop_row)
-        self.remember_camera = QCheckBox('Remember this tabletop for this camera')
+        controls.addWidget(padding_label, 1, 0)
+        controls.addWidget(self.crop_padding, 1, 1)
+        controls.addWidget(action("Preview Crop", self.preview_crop), 2, 0, 1, 2)
+        self.remember_camera = Switch("Remember tabletop for this camera")
         self.remember_camera.setChecked(camera_reference() is not None)
-        layout.addWidget(self.remember_camera)
         self.remember_camera.setVisible(self.crop_enabled.isChecked())
         self.crop_enabled.toggled.connect(self.remember_camera.setVisible)
-        self.preset = QComboBox()
-        self.preset.addItem('Lab arena', 'lab')
-        self.preset.addItem('Custom', 'custom')
-        self.guide = QLabel()
-        self.guide.setWordWrap(True)
-        row = QHBoxLayout()
-        row.addWidget(self.preset)
-        row.addWidget(self.guide, 1)
-        layout.addLayout(row)
-        self.canvas = CornerCanvas(); self.canvas.changed = self.refresh; layout.addWidget(self.canvas)
-        row = QHBoxLayout(); self.spins = []
-        for label in ('Arena width (cm)', 'Arena height (cm)', 'Periphery width (cm)'):
-            row.addWidget(QLabel(label)); spin = QDoubleSpinBox(); spin.setRange(0, 10000); spin.setDecimals(2); spin.valueChanged.connect(self.refresh); row.addWidget(spin); self.spins.append(spin)
-        layout.addLayout(row)
+        controls.addWidget(self.remember_camera, 3, 0, 1, 2)
+        inspector.addWidget(crop)
+        inspector.addStretch()
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        actions.addWidget(action("Load", self.load))
+        actions.addWidget(action("Save", self.save))
+        confirm = action("Confirm", self.confirm)
+        confirm.setObjectName("primary")
+        actions.addWidget(confirm)
+        inspector.addLayout(actions)
         self.status = QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.preset.currentIndexChanged.connect(self.change_preset)
         self.change_preset()
         if crop_only:
-            self.setWindowTitle('Tabletop Crop')
+            self.setWindowTitle("Tabletop Crop")
             self.crop_enabled.setChecked(True)
             self.crop_enabled.hide()
             self.spins[2].setValue(10)
-            for i in range(row.count()):
-                row.itemAt(i).widget().hide()
-            self.preset.hide()
+            dimensions.hide()
         if automatic:
-            self.editor_widgets = [w for w in self.findChildren(QWidget)
-                                   if w.parent() is self and w is not self.status and not w.isHidden()]
-            for widget in self.editor_widgets:
-                widget.hide()
+            self.editor.hide()
+        else:
+            self.resize(980, 620)
         if video:
             self.read_video()
         if calibration and not video:
@@ -182,8 +240,15 @@ class ArenaDialog(QDialog):
         self.status.setText('Sampling reference video…')
         self.loader = BackgroundLoader(self.video, self)
         self.loader.loaded.connect(self.loaded)
-        self.loader.failed.connect(self.status.setText)
+        self.loader.failed.connect(self.show_editor)
         self.loader.start()
+
+    def show_editor(self, message):
+        if self.automatic:
+            self.automatic = False
+            self.editor.show()
+            self.resize(980, 620)
+        self.status.setText(message)
 
     def loaded(self, frame, size, segments=(), preview_frames=()):
         self.size = size
@@ -204,11 +269,8 @@ class ArenaDialog(QDialog):
                 self.accept()
                 return
             except ValueError as exc:
-                for widget in self.editor_widgets:
-                    widget.show()
                 self.canvas.render()
-                self.status.setText(str(exc))
-                self.adjustSize()
+                self.show_editor(str(exc))
                 return
         if self.calibration:
             self.apply(self.calibration, restore_crop=False)
@@ -263,8 +325,9 @@ class ArenaDialog(QDialog):
             return
         dialog = QDialog(self)
         dialog.setWindowTitle('Crop Preview')
+        dialog.resize(820, 580)
         layout = QVBoxLayout(dialog)
-        selector = QComboBox()
+        selector = Dropdown()
         frames = [self.canvas.frame, *self.preview_frames]
         selector.addItems(['Median reference', *[f'Sample {i+1} of {len(self.preview_frames)}' for i in range(len(self.preview_frames))]])
         layout.addWidget(selector)

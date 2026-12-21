@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 from typing import Dict, List, Optional, Tuple
 
 from PyQt5.QtCore import QPointF, QRectF, Qt, pyqtSignal
@@ -8,6 +7,7 @@ from PyQt5.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import QWidget
 
 from ...common.labels import detect_schema_from_kpt_count
+from ...common.styles import BG_0, TEXT_DIM
 
 
 class PoseCanvas(QWidget):
@@ -15,7 +15,7 @@ class PoseCanvas(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(640, 440)
+        self.setMinimumSize(240, 180)
         self.setMouseTracking(True)
         self.image = QImage()
         self.pixmap = QPixmap()
@@ -74,9 +74,10 @@ class PoseCanvas(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#080b10"))
+        p.fillRect(self.rect(), QColor(BG_0))
         if self.image.isNull():
-            p.setPen(QColor("#788496")); p.drawText(self.rect(), Qt.AlignCenter, "Open a project to begin")
+            p.setPen(QColor(TEXT_DIM))
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Open a project to begin")
             return
         s, ox, oy = self._transform()
         target = QRectF(ox, oy, self.image.width()*s, self.image.height()*s)

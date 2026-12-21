@@ -42,6 +42,7 @@ from mouse_pose_suite.common.torch_compat import load_model as YOLO
 
 from ...common.pose_csv import KPT_CSV_HEADER, keypoint_csv_values, spreadsheet_cell
 
+
 PYQT_VER = 5
 try:
     from PyQt5.QtCore import Qt, QTimer, QRectF, QPointF, pyqtSignal, QThread
@@ -55,7 +56,7 @@ try:
         QSizePolicy, QCheckBox, QLineEdit, QTextEdit, QProgressBar,
         QSplitter, QSlider, QSpinBox, QComboBox, QShortcut, QScrollArea,
         QColorDialog, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QMenu, QHeaderView, QDialog,
-        QDialogButtonBox, QInputDialog, QAbstractItemView, QStyle
+        QDialogButtonBox, QAbstractItemView, QStyledItemDelegate
     )
 except ImportError:
     PYQT_VER = 6
@@ -70,7 +71,7 @@ except ImportError:
         QSizePolicy, QCheckBox, QLineEdit, QTextEdit, QProgressBar,
         QSplitter, QSlider, QSpinBox, QComboBox, QShortcut, QScrollArea,
         QColorDialog, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QMenu, QHeaderView, QDialog,
-        QDialogButtonBox, QInputDialog, QAbstractItemView, QStyle
+        QDialogButtonBox, QAbstractItemView, QStyledItemDelegate
     )
 
 
@@ -533,6 +534,7 @@ class RegionEditDialog(QDialog):
         self.name_edit = QLineEdit(zone.label or "Zone")
         self.name_edit.selectAll()
         self.shape_combo = QComboBox()
+        self.shape_combo.setItemDelegate(QStyledItemDelegate(self.shape_combo))
         self.shape_combo.addItems(["Rectangle", "Square", "Circle", "Ellipse", "Triangle", "Polygon", "Free-hand"])
         j = self.shape_combo.findText(zone_shape_display_name(zone.shape))
         if j >= 0:
@@ -646,62 +648,11 @@ class ZoneLayerTree(QTreeWidget):
         header.setSectionResizeMode(2, fixed)
         header.setSectionResizeMode(3, fixed)
 
-        # V16 layout kept, but spacing corrected. Column 0 must accommodate a
-        # child row's indentation + checkbox without colliding with the name.
         self.setColumnWidth(0, 62)
-        self.setColumnWidth(2, 46)
-        self.setColumnWidth(3, 98)
+        self.setColumnWidth(2, 36)
+        self.setColumnWidth(3, 62)
         self.setMouseTracking(True)
-
-        # Hover/selection are translucent overlays, so the Zone/Group color tint
-        # below is still visible. This gives the requested "glow" feedback.
-        self.setStyleSheet("""
-            QTreeWidget {
-                background: #12171e;
-                color: #eef3f8;
-                border: 1px solid #334052;
-                border-radius: 8px;
-                outline: none;
-                font-size: 13px;
-            }
-            QTreeWidget::item {
-                color: #eef3f8;
-                min-height: 38px;
-                padding-top: 2px;
-                padding-bottom: 2px;
-            }
-            QTreeWidget::item:selected {
-                color: #ffffff;
-                background: rgba(79, 156, 255, 92);
-                border-top: 1px solid rgba(151, 200, 255, 190);
-                border-bottom: 1px solid rgba(151, 200, 255, 190);
-            }
-            QTreeWidget::item:hover {
-                color: #ffffff;
-                background: rgba(79, 156, 255, 42);
-                border-top: 1px solid rgba(126, 181, 244, 95);
-                border-bottom: 1px solid rgba(126, 181, 244, 95);
-            }
-            QTreeWidget::indicator {
-                width: 16px;
-                height: 16px;
-                background: #0b1016;
-                border: 2px solid #dbe8f5;
-                border-radius: 3px;
-            }
-            QTreeWidget::indicator:hover {
-                background: #1d2c3d;
-                border: 2px solid #ffffff;
-            }
-            QTreeWidget::indicator:checked {
-                background: #4f9cff;
-                border: 2px solid #eef7ff;
-            }
-            QTreeWidget::indicator:checked:hover {
-                background: #6bafff;
-                border: 2px solid #ffffff;
-            }
-        """)
+        self.setObjectName("zoneLayers")
 
     def startDrag(self, supportedActions):
         """Drag the row actually grabbed, not every logically selected Group member.
@@ -1013,7 +964,7 @@ class RoiVideoCanvas(QLabel):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(960, 540)
+        self.setMinimumSize(320, 210)
         self.setAlignment(align_center())
         self.setSizePolicy(
             QSizePolicy.Policy.Expanding if is_qt6() else QSizePolicy.Expanding,
@@ -1025,7 +976,7 @@ class RoiVideoCanvas(QLabel):
         self.crop = [0, 0, 0, 0]; self.has_crop = False
         self.ratio_mode = "free"; self.aspect_ratio = None; self.edit_enabled = True
         self.recording_active = False; self.recording_seconds = 0.0
-        self.arena_grid_segments = []
+        self.arena_grid_segments: list | np.ndarray = []
         self.arena_center_preview = None
         self.arena_grid_offset = (0, 0)
         self.arena_grid_label = ''
@@ -1847,7 +1798,7 @@ class RoiVideoCanvas(QLabel):
         if w >= 2 and h >= 2:
             painter.setPen(QColor("#ffffff"))
             painter.setFont(QFont(
-                "Microsoft JhengHei", 10,
+                self.font().family(), 10,
                 QFont.Weight.Bold if is_qt6() else QFont.Bold,
             ))
             txt = (zone.label or "Zone")
@@ -1932,7 +1883,7 @@ class RoiVideoCanvas(QLabel):
             return
         painter.save()
         painter.setClipRect(QRectF(self.off_x, self.off_y, self.disp_w, self.disp_h))
-        painter.setPen(QPen(QColor('#ff66ff'), 1))
+        painter.setPen(QPen(QColor('#ff66ff'), 1.6))
         ox, oy = self.arena_grid_offset
         for a, b in self.arena_grid_segments:
             painter.drawLine(QPointF(*self.img_to_view(a[0] - ox, a[1] - oy)),
@@ -1942,7 +1893,7 @@ class RoiVideoCanvas(QLabel):
             painter.setBrush(QBrush(QColor(0, 0, 0, 0)))
             painter.drawPolygon(QPolygonF([QPointF(*self.img_to_view(x - ox, y - oy))
                                            for x, y in self.arena_center_preview]))
-        painter.setFont(QFont('Sans Serif', 10))
+        painter.setFont(QFont(self.font().family(), 10))
         label = QRectF(self.off_x + 8, self.off_y + self.disp_h - 36,
                        painter.fontMetrics().horizontalAdvance(self.arena_grid_label) + 16, 28)
         painter.setPen(no_pen())
@@ -1954,18 +1905,19 @@ class RoiVideoCanvas(QLabel):
 
     def paintEvent(self,event):
         super().paintEvent(event); painter=QPainter(self); painter.setRenderHint(QPainter.RenderHint.Antialiasing if is_qt6() else QPainter.Antialiasing)
-        painter.fillRect(self.rect(),QColor("#0f1318"))
+        painter.fillRect(self.rect(),QColor("#111a1c"))
         if self.frame_bgr is None:
-            painter.setPen(QColor("#7f8794")); painter.setFont(QFont("Microsoft JhengHei",12)); painter.drawText(self.rect(),align_center(),"Please load a video first"); return
+            painter.setPen(QColor("#7f8794"))
+            painter.drawText(self.rect(),align_center(),"Please load a video first")
+            return
         sh,sw=self.frame_bgr.shape[:2]; self.calc_display(sw,sh)
         # Draw the CURRENT frame directly.  Do not keep a cross-frame QPixmap
         # cache here: set_frame() is called for every video frame, and a stale
         # cache can both display the wrong frame and (in the previous Zone V2
         # build) crash because the cache attributes were not initialized.
-        pix = qpixmap_from_bgr(self.frame_bgr).scaled(
-            self.disp_w, self.disp_h, keep_aspect(), smooth_transform()
-        )
-        painter.drawPixmap(self.off_x, self.off_y, pix)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        painter.drawPixmap(self.off_x, self.off_y, self.disp_w, self.disp_h,
+                           qpixmap_from_bgr(self.frame_bgr))
         self.draw_zones_qpainter(painter)
         self.draw_arena_grid(painter)
         if self.recording_active:
@@ -1977,12 +1929,16 @@ class RoiVideoCanvas(QLabel):
         cr=QRectF(left,top,right-left,bottom-top); painter.setPen(no_pen()); painter.setBrush(QColor(0,0,0,95))
         painter.drawRect(QRectF(self.off_x,self.off_y,self.disp_w,max(0,top-self.off_y))); painter.drawRect(QRectF(self.off_x,bottom,self.disp_w,max(0,self.off_y+self.disp_h-bottom)))
         painter.drawRect(QRectF(self.off_x,top,max(0,left-self.off_x),cr.height())); painter.drawRect(QRectF(right,top,max(0,self.off_x+self.disp_w-right),cr.height()))
-        painter.setPen(QPen(QColor("#66b2ff"),2)); painter.setBrush(QBrush(QColor(255,255,255,0))); painter.drawRect(cr)
-        painter.setPen(no_pen()); painter.setBrush(QColor("#66b2ff"))
-        for hx,hy in self.corners():painter.drawEllipse(QPointF(hx,hy),self.HANDLE_R,self.HANDLE_R)
-        painter.setBrush(QColor("#b7d5ff"))
-        for hx,hy in self.edge_midpoints():painter.drawRect(QRectF(hx-4,hy-4,8,8))
-        painter.setPen(QColor("#eaf2ff")); painter.drawText(QRectF(left+8,top+8,260,24),int(align_left_vcenter()),f"ROI {x2-x1} × {y2-y1}")
+        accent = self.palette().highlight().color()
+        painter.setPen(QPen(accent, 2))
+        painter.setBrush(QBrush(QColor(255, 255, 255, 0)))
+        painter.drawRect(cr)
+        painter.setPen(no_pen())
+        painter.setBrush(accent)
+        for hx, hy in self.corners():
+            painter.drawEllipse(QPointF(hx, hy), self.HANDLE_R, self.HANDLE_R)
+        for hx, hy in self.edge_midpoints():
+            painter.drawRect(QRectF(hx - 4, hy - 4, 8, 8))
 
     def mouseDoubleClickEvent(self,event):
         if self.zone_mouse_double_click(event):return
@@ -2060,51 +2016,24 @@ class RoiVideoCanvas(QLabel):
         self.crop=self.normalize_crop(nx1,ny1,nx2,ny2)
 
 
-class RangeTimeline(QWidget):
-    rangeChanged=pyqtSignal(int,int); scrubChanged=pyqtSignal(int)
-    def __init__(self,parent=None):
-        super().__init__(parent); self.minimum=0; self.maximum=100; self.left_value=0; self.right_value=100; self.playhead_value=0; self.drag_target=None; self.handle_r=9; self.thumbs=[]; self.setMinimumHeight(138); self.setMouseTracking(True)
-    def setRange(self,a,b):self.minimum=int(a);self.maximum=int(b);self.left_value=clamp(self.left_value,self.minimum,self.maximum);self.right_value=clamp(self.right_value,self.minimum,self.maximum);self.update()
-    def setSelection(self,a,b):self.left_value=clamp(int(a),self.minimum,self.maximum);self.right_value=clamp(int(b),self.minimum,self.maximum);self.playhead_value=clamp(self.playhead_value,self.left_value,self.right_value);self.update()
-    def setPlayhead(self,v):self.playhead_value=clamp(int(v),self.left_value,self.right_value);self.update()
-    def setThumbnails(self,t):self.thumbs=t or [];self.update()
-    def strip_rect(self):return QRectF(18,8,max(40,self.width()-36),68)
-    def slider_rect(self):return QRectF(18,90,max(40,self.width()-36),18)
-    def value_to_x(self,v):
-        r=self.slider_rect(); return r.left() if self.maximum<=self.minimum else r.left()+(v-self.minimum)/(self.maximum-self.minimum)*r.width()
-    def x_to_value(self,x):
-        r=self.slider_rect(); t=0 if r.width()<=0 else (x-r.left())/r.width(); return int(round(self.minimum+clamp(t,0,1)*(self.maximum-self.minimum)))
-    def mousePressEvent(self,e):
-        p=e.position().toPoint() if is_qt6() else e.pos(); v=self.x_to_value(p.x()); lx=self.value_to_x(self.left_value); rx=self.value_to_x(self.right_value); px=self.value_to_x(self.playhead_value)
-        if abs(p.x()-lx)<=12:self.drag_target="left"
-        elif abs(p.x()-rx)<=12:self.drag_target="right"
-        elif abs(p.x()-px)<=10:self.drag_target="playhead"
-        else:self.drag_target="playhead";self.playhead_value=clamp(v,self.left_value,self.right_value);self.scrubChanged.emit(self.playhead_value);self.update()
-    def mouseMoveEvent(self,e):
-        if self.drag_target is None:return
-        p=e.position().toPoint() if is_qt6() else e.pos();v=self.x_to_value(p.x())
-        if self.drag_target=="left":self.left_value=clamp(v,self.minimum,self.right_value-1);self.rangeChanged.emit(self.left_value,self.right_value)
-        elif self.drag_target=="right":self.right_value=clamp(v,self.left_value+1,self.maximum);self.rangeChanged.emit(self.left_value,self.right_value)
-        else:self.playhead_value=clamp(v,self.left_value,self.right_value);self.scrubChanged.emit(self.playhead_value)
-        self.update()
-    def mouseReleaseEvent(self,e):self.drag_target=None;self.update()
-    def paintEvent(self,e):
-        p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing if is_qt6() else QPainter.Antialiasing); tr=self.strip_rect();p.setPen(no_pen());p.setBrush(QColor("#1a2028"));p.drawRoundedRect(tr,8,8)
-        if self.thumbs:
-            sw=tr.width()/len(self.thumbs)
-            for i,pix in enumerate(self.thumbs):
-                if pix is None or pix.isNull():continue
-                q=pix.scaled(max(1,int(sw-2)),int(tr.height()-2),keep_aspect(),smooth_transform());p.drawPixmap(int(tr.left()+i*sw+(sw-q.width())/2),int(tr.top()+(tr.height()-q.height())/2),q)
-        r=self.slider_rect();p.setBrush(QColor("#232933"));p.drawRoundedRect(r,8,8);lx=self.value_to_x(self.left_value);rx=self.value_to_x(self.right_value);p.setBrush(QColor("#4f8cff"));p.drawRoundedRect(QRectF(lx,r.top(),max(4,rx-lx),r.height()),8,8)
-        p.setBrush(QColor("#f4f7fb"));p.drawEllipse(QPointF(lx,r.center().y()),self.handle_r,self.handle_r);p.drawEllipse(QPointF(rx,r.center().y()),self.handle_r,self.handle_r);px=self.value_to_x(self.playhead_value);p.setPen(QPen(QColor("#ffb347"),2));p.drawLine(QPointF(px,6),QPointF(px,122));p.setPen(QColor("#dce2ea"));p.drawText(QRectF(0,118,self.width()/2,18),int(align_left_vcenter()),f"In  {self.left_value}");p.drawText(QRectF(self.width()/2,118,self.width()/2-4,18),int(align_left_vcenter()),f"Out  {self.right_value}")
-
 class BatchExportWorker(QThread):
-    progressChanged=pyqtSignal(int);statusChanged=pyqtSignal(str);doneSignal=pyqtSignal(str);errorSignal=pyqtSignal(str)
-    def __init__(self,params):super().__init__();self.params=params;self._cancel=False
+    progressChanged = pyqtSignal(int)
+    statusChanged = pyqtSignal(str)
+
+    def __init__(self, params):
+        super().__init__()
+        self.params = params
+        self._cancel = False
+        self.message = ""
+        self.error = ""
+
     def cancel(self):self._cancel=True
     def run(self):
-        try:self._run_export()
-        except Exception:self.errorSignal.emit(traceback.format_exc())
+        try:
+            self.message = self._run_export()
+        except Exception:
+            self.error = traceback.format_exc()
+
     def _run_export(self):
         p=self.params;cap=cv2.VideoCapture(p["video_path"])
         if not cap.isOpened():raise RuntimeError("Unable to open the video.")
@@ -2137,7 +2066,8 @@ class BatchExportWorker(QThread):
         cap.set(cv2.CAP_PROP_POS_FRAMES,start);total=max(1,end-start+1);done=0;self.statusChanged.emit("Starting batch export...")
         try:
             while done<total:
-                if self._cancel:self.doneSignal.emit("Export canceled.");return
+                if self._cancel:
+                    return "Export canceled."
                 frame_idx=start+done;ok,frame=cap.read()
                 if not ok:break
                 crop=frame[y1:y2,x1:x2]
@@ -2187,7 +2117,8 @@ class BatchExportWorker(QThread):
                     header.append("zone_calibration")
                 header.extend(KPT_CSV_HEADER)
                 w.writerow(header);w.writerows(map(spreadsheet_cell, row) for row in rows)
-        self.progressChanged.emit(100);self.doneSignal.emit("\n".join(["Export completed:"]+outputs))
+        self.progressChanged.emit(100)
+        return "\n".join(["Export completed:"] + outputs)
 
 
 class FrameInferenceWorker(QThread):
@@ -2257,9 +2188,15 @@ class MainWindow(QWidget):
         self.zone_color_rgb=(255,82,82);self.zone_ui_loading=False;self.suppress_zone_list_refresh=False;self.region_count_before_create=0;self.default_zone_alpha=85;self.zone_selected_ids=set();self.zone_group_paths={};self.group_color_map={};self._zone_tree_syncing=False
         self.live_worker=None;self.analysis_job_id=0;self.analysis_job_active=False;self.analysis_waiting_for_playback=False;self._frame_cache_idx=-1;self._frame_cache=None;self._next_decode_idx=0
         self.timer=QTimer(self);self.timer.timeout.connect(self.advance_playback)
-        self.build_ui();self.apply_styles();self.setup_shortcuts();self.update_analysis_button();self.update_play_button();self.update_roi_buttons();self.update_source_mode_ui()
+        self.build_ui()
+        self.setup_shortcuts()
+        self.update_analysis_button()
+        self.update_play_button()
+        self.update_roi_buttons()
+        self.update_source_mode_ui()
 
     def build_ui(self):
+        from .timeline import RangeTimeline
         root=QVBoxLayout(self);root.setContentsMargins(10,10,10,10);root.setSpacing(8);splitter=QSplitter(orient_horizontal());splitter.setChildrenCollapsible(False);root.addWidget(splitter,1)
         left=QFrame();ll=QVBoxLayout(left);ll.setContentsMargins(0,0,0,0);ll.setSpacing(8);self.preview=RoiVideoCanvas();self.preview.cropChanged.connect(self.on_crop_changed);self.preview.zonesChanged.connect(self.on_zones_changed);self.preview.zoneSelectionChanged.connect(self.on_zone_canvas_selection_changed);self.preview.zoneCreateFinished.connect(self.on_zone_create_finished);ll.addWidget(self.preview,1)
         info=QHBoxLayout();self.video_info=QLabel("Video: Not loaded");self.state_info=QLabel("Status: Idle");self.frame_info=QLabel("Frame: -/-");info.addWidget(self.video_info,1);info.addWidget(self.state_info);info.addWidget(self.frame_info);ll.addLayout(info)
@@ -2297,7 +2234,26 @@ class MainWindow(QWidget):
     def on_standing_setting_changed(self):self.refresh_current_frame_display()
 
     def build_roi_box(self):
-        b=QGroupBox("ROI");l=QGridLayout(b);self.roi_mode_combo=QComboBox();self.roi_mode_combo.addItems(["Free","Lock Current Aspect Ratio","Square"]);self.roi_mode_combo.currentIndexChanged.connect(self.on_ratio_mode_changed);self.btn_roi_apply=QPushButton("Apply ROI");self.btn_roi_apply.clicked.connect(self.apply_roi);self.btn_roi_cancel=QPushButton("Cancel ROI");self.btn_roi_cancel.clicked.connect(self.cancel_roi);self.btn_roi_full=QPushButton("Full-frame ROI");self.btn_roi_full.clicked.connect(self.reset_full_roi);self.crop_info=QLabel("ROI: Not set");l.addWidget(QLabel("Aspect Mode"),0,0);l.addWidget(self.roi_mode_combo,0,1,1,2);l.addWidget(self.btn_roi_apply,1,0);l.addWidget(self.btn_roi_cancel,1,1);l.addWidget(self.btn_roi_full,1,2);l.addWidget(self.crop_info,2,0,1,3);return b
+        box = QGroupBox("ROI")
+        layout = QGridLayout(box)
+        self.roi_mode_combo = QComboBox()
+        self.roi_mode_combo.addItems(["Free", "Lock Current Aspect Ratio", "Square"])
+        self.roi_mode_combo.currentIndexChanged.connect(self.on_ratio_mode_changed)
+        self.btn_roi_apply = QPushButton("Apply ROI")
+        self.btn_roi_apply.clicked.connect(self.apply_roi)
+        self.btn_roi_cancel = QPushButton("Cancel ROI")
+        self.btn_roi_cancel.clicked.connect(self.cancel_roi)
+        self.btn_roi_full = QPushButton("Full-frame ROI")
+        self.btn_roi_full.clicked.connect(self.reset_full_roi)
+        self.crop_info = QLabel("ROI: Not set")
+        self.crop_info.setWordWrap(True)
+        layout.addWidget(QLabel("Aspect mode"), 0, 0)
+        layout.addWidget(self.roi_mode_combo, 0, 1)
+        layout.addWidget(self.btn_roi_apply, 1, 0)
+        layout.addWidget(self.btn_roi_cancel, 1, 1)
+        layout.addWidget(self.btn_roi_full, 2, 0, 1, 2)
+        layout.addWidget(self.crop_info, 3, 0, 1, 2)
+        return box
 
     # ==================== ZONE V9 DISTINCT-COLOR LAYERS PANEL ====================
     ZONE_ROLE_KIND = qt_user_role(0)
@@ -2337,21 +2293,22 @@ class MainWindow(QWidget):
         "#cf6679", "#6f91c8", "#c6a15b", "#67b7a5",
     ]
 
-    def build_zone_box(self):
+    def build_zone_box(self, toggle=QCheckBox):
         box = QGroupBox("Zones")
         lay = QVBoxLayout(box)
-        lay.setSpacing(7)
+        lay.setSpacing(12)
+        lay.setContentsMargins(0, 0, 0, 0)
 
         top = QHBoxLayout()
-        self.chk_show_zones = QCheckBox("Show Zones")
+        self.chk_show_zones = toggle("Show zones")
         self.chk_show_zones.setChecked(True)
         self.chk_show_zones.toggled.connect(self.on_zone_setting_changed)
         top.addWidget(self.chk_show_zones)
-        top.addStretch(1)
         lay.addLayout(top)
 
         tools = QHBoxLayout()
         self.new_zone_shape_combo = QComboBox()
+        self.new_zone_shape_combo.setItemDelegate(QStyledItemDelegate(self.new_zone_shape_combo))
         self.new_zone_shape_combo.addItems([
             "Rectangle", "Square", "Circle", "Ellipse", "Triangle",
             "Polygon", "Free-hand",
@@ -2364,9 +2321,11 @@ class MainWindow(QWidget):
         self.btn_zone_clear.clicked.connect(self.clear_zones)
         tools.addWidget(QLabel("Draw"))
         tools.addWidget(self.new_zone_shape_combo, 1)
-        tools.addWidget(self.btn_region_create)
-        tools.addWidget(self.btn_zone_clear)
         lay.addLayout(tools)
+        actions = QHBoxLayout()
+        actions.addWidget(self.btn_region_create)
+        actions.addWidget(self.btn_zone_clear)
+        lay.addLayout(actions)
 
         self.zone_tree = ZoneLayerTree()
         self.zone_tree.setToolTip(
@@ -2384,16 +2343,14 @@ class MainWindow(QWidget):
         lay.addWidget(self.zone_tree)
 
         hint = QLabel(
-            "Ctrl+click or check multiple items, then Ctrl+G / right-click → Group Selected. "
-            "Groups contain Zones only. Group + Zone merges into the same Group. Drag to reorder. "
-            "Click the arrow at the left of a Group to expand/collapse it."
+            "Drag to reorder. Select multiple zones and press Ctrl+G to group them."
         )
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#8f9aa9; font-size:11px;")
+        hint.setObjectName("muted")
         lay.addWidget(hint)
 
         self.zone_status_label = QLabel("Zones: 0")
-        self.zone_status_label.setStyleSheet("color:#aeb8c6; font-size:11px;")
+        self.zone_status_label.setObjectName("muted")
         lay.addWidget(self.zone_status_label)
         return box
 
@@ -2577,15 +2534,13 @@ class MainWindow(QWidget):
         return self._generated_group_accent(slot)
 
     def _group_bg(self, group_id):
-        # Derive the dark row background from the Group accent, keeping the
-        # same Group easy to recognize while remaining readable in dark mode.
         accent = self._group_accent(group_id).lstrip("#")
         r, g, b = (
             int(accent[0:2], 16),
             int(accent[2:4], 16),
             int(accent[4:6], 16),
         )
-        base = (18, 23, 29)
+        base = (250, 249, 241)
         mix = 0.24
         rr = int(round(base[0] * (1.0 - mix) + r * mix))
         gg = int(round(base[1] * (1.0 - mix) + g * mix))
@@ -2669,12 +2624,12 @@ class MainWindow(QWidget):
         return self.preview.zones[idx].group_id if idx >= 0 else ""
 
     def _tinted_layer_background(self, rgb, mix=0.20):
-        """Blend a Zone color into the dark Layers background."""
+        """Blend a Zone color into the Layers background."""
         try:
             r, g, b = [int(clamp(c, 0, 255)) for c in rgb]
         except Exception:
             r, g, b = 79, 140, 255
-        base = (24, 30, 37)
+        base = (250, 249, 241)
         return QColor(
             int(round(base[0] * (1.0 - mix) + r * mix)),
             int(round(base[1] * (1.0 - mix) + g * mix)),
@@ -2731,7 +2686,7 @@ class MainWindow(QWidget):
             "QPushButton{"
             f"background:rgb({r},{g},{b});"
             "border:1px solid rgba(255,255,255,175);"
-            "border-radius:5px;padding:0px;margin:0px;min-width:0px;"
+            "border-radius:5px;padding:0px;margin:0px;min-width:0px;min-height:0px;"
             "}"
             "QPushButton:hover{border:2px solid #ffffff;}"
             "QPushButton:pressed{border:2px solid #9fd0ff;}"
@@ -2804,10 +2759,10 @@ class MainWindow(QWidget):
         item.setText(2, "")
         self._set_tree_row_background(item, zone.group_id, zone_color=zone.color)
 
-        white = QBrush(QColor("#f2f5f8"))
-        item.setForeground(0, white)
-        item.setForeground(1, white)
-        item.setForeground(3, white)
+        foreground = QBrush(QColor("#202d2d"))
+        item.setForeground(0, foreground)
+        item.setForeground(1, foreground)
+        item.setForeground(3, foreground)
 
         zone_id = str(zone.zone_id)
         swatch_host = self._make_centered_color_swatch(
@@ -2818,17 +2773,9 @@ class MainWindow(QWidget):
         self.zone_tree.setItemWidget(item, 2, swatch_host)
 
         btn = QPushButton("Edit")
-        btn.setMinimumWidth(84)
+        btn.setObjectName("compact")
         btn.setFixedHeight(32)
         btn.setToolTip("Edit Zone")
-        btn.setStyleSheet(
-            "QPushButton{"
-            "background:#252f3b;color:#f4f7fb;"
-            "border:1px solid #4b5a6d;border-radius:8px;"
-            "padding:4px 12px;min-width:0px;font-size:13px;font-weight:600;"
-            "}"
-            "QPushButton:hover{background:#303d4c;border-color:#6e8cb1;}"
-        )
         btn.clicked.connect(
             lambda _=False, zid=zone_id: self.open_region_editor_by_id(zid)
         )
@@ -2853,10 +2800,10 @@ class MainWindow(QWidget):
 
         rgb = self._group_shared_color(group_id)
         self._set_tree_row_background(item, group_id, zone_color=rgb)
-        white = QBrush(QColor("#ffffff"))
-        item.setForeground(0, white)
-        item.setForeground(1, white)
-        item.setForeground(3, white)
+        foreground = QBrush(QColor("#202d2d"))
+        item.setForeground(0, foreground)
+        item.setForeground(1, foreground)
+        item.setForeground(3, foreground)
         font = item.font(1)
         font.setBold(True)
         item.setFont(1, font)
@@ -2869,17 +2816,9 @@ class MainWindow(QWidget):
         self.zone_tree.setItemWidget(item, 2, swatch_host)
 
         edit = QPushButton("Edit")
-        edit.setMinimumWidth(84)
+        edit.setObjectName("compact")
         edit.setFixedHeight(32)
         edit.setToolTip("Rename Group")
-        edit.setStyleSheet(
-            "QPushButton{"
-            "background:#252f3b;color:#f4f7fb;"
-            "border:1px solid #4b5a6d;border-radius:8px;"
-            "padding:4px 12px;min-width:0px;font-size:13px;font-weight:600;"
-            "}"
-            "QPushButton:hover{background:#303d4c;border-color:#6e8cb1;}"
-        )
         edit.clicked.connect(
             lambda _=False, gid=str(group_id): self.rename_group_by_id(gid)
         )
@@ -2966,7 +2905,7 @@ class MainWindow(QWidget):
                         0, qt_checked() if selected else qt_unchecked()
                     )
                     item.setSelected(selected)
-                    item.setForeground(1, QBrush(QColor("#ffffff")))
+                    item.setForeground(1, QBrush(QColor("#202d2d")))
                 for j in range(item.childCount()):
                     visit(item.child(j))
 
@@ -3085,38 +3024,6 @@ class MainWindow(QWidget):
         dlg.setWindowTitle(title)
         dlg.setModal(True)
         dlg.setMinimumWidth(480)
-        dlg.setStyleSheet("""
-            QDialog {
-                background: #171c23;
-                color: #f2f5f8;
-            }
-            QLabel {
-                color: #f2f5f8;
-                font-size: 13px;
-            }
-            QLineEdit {
-                background: #222a34;
-                color: #ffffff;
-                border: 1px solid #536278;
-                border-radius: 8px;
-                padding: 8px 10px;
-                font-size: 14px;
-                selection-background-color: #4f8cff;
-                selection-color: #ffffff;
-            }
-            QPushButton {
-                background: #27313d;
-                color: #f4f7fb;
-                border: 1px solid #4b5a6d;
-                border-radius: 8px;
-                padding: 7px 16px;
-                min-width: 76px;
-            }
-            QPushButton:hover {
-                background: #344252;
-            }
-        """)
-
         root = QVBoxLayout(dlg)
         root.setContentsMargins(18, 16, 18, 16)
         root.setSpacing(12)
@@ -3753,24 +3660,6 @@ class MainWindow(QWidget):
         return b
     def build_log_box(self):b=QGroupBox("Log");l=QVBoxLayout(b);self.log_box=QTextEdit();self.log_box.setReadOnly(True);l.addWidget(self.log_box);return b
 
-    def apply_styles(self):
-        self.setStyleSheet('''
-        QWidget{background:#101318;color:#e7eaf0;font-size:13px;font-family:"Microsoft JhengHei","Segoe UI";}
-        QGroupBox,QFrame{background:#171b22;border:1px solid #2f3742;border-radius:14px;margin-top:8px;padding-top:12px;font-weight:bold;}
-        QGroupBox::title{subcontrol-origin:margin;left:12px;padding:0 4px;}
-        QLineEdit,QTextEdit,QSpinBox,QComboBox{background:#20242b;border:1px solid #3a3f47;border-radius:8px;padding:6px;color:#f1f3f5;}
-        QPushButton{background:#242c36;border:1px solid #3f4957;border-radius:11px;padding:9px 12px;font-weight:bold;min-width:44px;}
-        QPushButton:hover{background:#2f3946;} QPushButton:disabled{background:#171b22;color:#78808c;}
-        QSlider::groove:horizontal{height:8px;background:#222831;border-radius:4px;} QSlider::handle:horizontal{background:#4f8cff;width:18px;margin:-5px 0;border-radius:9px;}
-        QProgressBar{border:1px solid #3a3f47;border-radius:8px;text-align:center;background:#1c2026;min-height:24px;} QProgressBar::chunk{background:#4f8cff;border-radius:8px;}
-        QTreeWidget{background:#141920;border:1px solid #2d3540;border-radius:10px;padding:3px;outline:0px;}
-        QTreeWidget::item{height:36px;border:0px;padding:2px 4px;}
-        QTreeWidget::item:hover{background:#202833;}
-        QTreeWidget::item:selected{border:1px solid #6c8fbd;}
-        QTreeView::indicator{width:16px;height:16px;}
-        QTreeView::indicator:unchecked{border:1px solid #6f7a89;border-radius:4px;background:#11161c;}
-        QTreeView::indicator:checked{border:1px solid #8bb8ff;border-radius:4px;background:#4f8cff;}
-        ''')
     def setup_shortcuts(self):
         for key,fn in [("Space",self.toggle_play_pause),("A",lambda:self.step_frame(-1)),("D",lambda:self.step_frame(1)),("Shift+A",lambda:self.step_frame(-10)),("Shift+D",lambda:self.step_frame(10)),("I",self.set_in_here),("O",self.set_out_here),("R",self.reset_full_roi),("Delete",self.delete_selected_zones),("Ctrl+G",self.group_selected_zones),("Ctrl+Shift+G",self.ungroup_selected_zones)]:
             sc=QShortcut(QKeySequence(key),self);sc.activated.connect(fn)
@@ -3810,7 +3699,29 @@ class MainWindow(QWidget):
         safe_release(self.cap);self.pause_playback_only();self.invalidate_live_jobs();cap=cv2.VideoCapture(path)
         if not cap.isOpened():self.show_error("Unable to open the video.");return
         self.reset_source_calibration()
-        self.cap=cap;self.source_mode="video";self.source_name=path;self.video_path=path;self.video_edit.setText(path);fps=cap.get(cv2.CAP_PROP_FPS);self.fps=float(fps) if fps and fps>0 else 30.;self.frame_w=int(cap.get(cv2.CAP_PROP_FRAME_WIDTH));self.frame_h=int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT));self.total_frames=int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0);self.duration_sec=self.total_frames/self.fps if self.total_frames else 0.;self.current_frame=0;self.reset_frame_cache();self.state.reset();self.analysis_active=False;self.confirmed_roi=None;self.update_analysis_button();self.timeline.setRange(0,max(1,self.total_frames-1));self.timeline.setSelection(0,max(1,self.total_frames-1));self.timeline.setPlayhead(0);self.timeline.setThumbnails(self.generate_timeline_thumbnails(path));frame=self.read_frame_exact(0)
+        self.cap=cap
+        self.source_mode="video"
+        self.source_name=path
+        self.video_path=path
+        self.video_edit.setText(path)
+        fps=cap.get(cv2.CAP_PROP_FPS)
+        self.fps=float(fps) if fps and fps>0 else 30.
+        self.frame_w=int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        self.frame_h=int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        self.total_frames=int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        self.duration_sec=self.total_frames/self.fps if self.total_frames else 0.
+        self.current_frame=0
+        self.reset_frame_cache()
+        self.state.reset()
+        self.analysis_active=False
+        self.confirmed_roi=None
+        self.update_analysis_button()
+        self.timeline.set_fps(self.fps)
+        self.timeline.setRange(0,max(0,self.total_frames-1))
+        self.timeline.setSelection(0,max(1,self.total_frames-1))
+        self.timeline.setPlayhead(0)
+        self.timeline.setThumbnails(self.generate_timeline_thumbnails(path))
+        frame=self.read_frame_exact(0)
         if frame is None:self.show_error("Unable to read first frame.");return
         self.preview.clear_crop();self.preview.clear_zones();self.preview.set_frame(self.apply_adjust(frame));self.preview.reset_full_crop();self.update_roi_buttons();self.update_source_mode_ui();self.refresh_current_frame_display();self.log(f"Video loaded: {path}")
     def open_webcam(self):
@@ -3823,7 +3734,8 @@ class MainWindow(QWidget):
     def generate_timeline_thumbnails(self,path,count=18):
         out=[];c=cv2.VideoCapture(path);total=int(c.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         if not c.isOpened() or total<=0:return out
-        ids=[int(round(i*(total-1)/max(1,count-1))) for i in range(min(count,total))]
+        count = min(count, total)
+        ids = [round(i * (total - 1) / max(1, count - 1)) for i in range(count)]
         for i in ids:
             c.set(cv2.CAP_PROP_POS_FRAMES,i);ok,f=c.read();out.append(qpixmap_from_bgr(self.apply_adjust(f)) if ok else QPixmap())
         c.release();return out
@@ -3867,8 +3779,8 @@ class MainWindow(QWidget):
         draw_status_badge(disp,kxy is not None,bc,st.standing_metrics,s["enabled"]);return disp
     def render_display_frame(self,frame,idx,analyze=None):
         analyze=self.analysis_active if analyze is None else analyze;disp=self.prepare_display_frame(frame)
-        if not analyze:cv2.putText(disp,"Analysis OFF",(14,28),cv2.FONT_HERSHEY_SIMPLEX,.8,(220,220,220),2,cv2.LINE_AA);return disp
-        if self.model is None:return disp
+        if not analyze or self.model is None:
+            return disp
         arena_crop = self.active_arena_crop()
         infer_frame = arena_crop.apply(disp) if arena_crop is not None else disp
         result = self.model.predict(infer_frame, imgsz=int(self.imgsz_combo.currentData()), verbose=False)[0]
@@ -3883,8 +3795,8 @@ class MainWindow(QWidget):
         self.stop_live_worker();self.live_worker=FrameInferenceWorker(self.model_path,imgsz=imgsz);self.live_worker.resultReady.connect(self.on_live_inference_result);self.live_worker.errorSignal.connect(self.on_live_inference_error);self.live_worker.statusChanged.connect(self.log);self.live_worker.start();return True
     def stop_live_worker(self):
         if self.live_worker is not None:
-            try:self.live_worker.stop();self.live_worker.wait(1500)
-            except Exception:pass
+            self.live_worker.stop()
+            self.live_worker.wait()
             self.live_worker=None
         self.analysis_job_active=False;self.analysis_waiting_for_playback=False
     def submit_analysis_frame(self,frame,idx,playback_continue):
@@ -3927,7 +3839,14 @@ class MainWindow(QWidget):
     def cancel_roi(self):
         if self.confirmed_roi is None:return
         self.invalidate_live_jobs();self.clear_zones_for_coordinate_change();self.confirmed_roi=None;self.update_roi_buttons();self.refresh_current_frame_display()
-    def reset_full_roi(self):self.invalidate_live_jobs();self.clear_zones_for_coordinate_change();self.confirmed_roi=None;self.preview.reset_full_crop();self.update_roi_buttons();self.refresh_current_frame_display()
+    def reset_full_roi(self):
+        self.invalidate_live_jobs()
+        self.clear_zones_for_coordinate_change()
+        self.confirmed_roi = None
+        self.roi_mode_combo.setCurrentIndex(0)
+        self.preview.clear_crop()
+        self.refresh_current_frame_display()
+        self.update_roi_buttons()
     def toggle_analysis(self):
         if self.cap is None:self.show_error("Please load video/webcam first.");return
         if not self.analysis_active and not self.ensure_live_worker():return
@@ -3990,6 +3909,8 @@ class MainWindow(QWidget):
 
     # ---------------- Export / webcam recording ----------------
     def export_selected_outputs(self):
+        if self.export_worker is not None:
+            return
         if self.cap is None:self.show_error("Please load video/webcam first.");return
         if not any([self.chk_export_raw.isChecked(),self.chk_export_annotated.isChecked(),self.chk_export_csv.isChecked()]):self.show_error("Select at least one output.");return
         if (self.chk_export_annotated.isChecked() or self.chk_export_csv.isChecked()) and not self.model_path:self.show_error("Load model first.");return
@@ -4003,7 +3924,29 @@ class MainWindow(QWidget):
         base=os.path.splitext(os.path.basename(self.video_path))[0];self._save_zone_reference_for_output(out,base);params={"video_path":self.video_path,"model_path":self.model_path,"imgsz":int(self.imgsz_combo.currentData()),"start_frame":self.timeline.left_value,"end_frame":self.timeline.right_value,"confirmed_roi":self.confirmed_roi,"det_conf":self.det_conf_value,"kpt_conf":self.kpt_conf_value,"smoothing":self.chk_smoothing.isChecked(),"show_points":self.chk_points.isChecked(),"show_skeleton":self.chk_skeleton.isChecked(),"show_labels":self.chk_labels.isChecked(),"show_traj":self.chk_traj.isChecked(),"show_heading":self.chk_heading.isChecked(),"export_raw":self.chk_export_raw.isChecked(),"export_annotated":self.chk_export_annotated.isChecked(),"export_csv":self.chk_export_csv.isChecked(),"zones":self.current_analysis_zones(),"show_zones":self.chk_show_zones.isChecked(),"standing_settings":self.get_standing_settings(),"raw_output_path":os.path.join(out,f"{base}_ROIVIDEO.mp4"),"annotated_output_path":os.path.join(out,f"{base}_ANNOTATIONVIDEO.mp4"),"csv_output_path":os.path.join(out,f"{base}_CSV.csv")}
         params["grid_calibration"] = getattr(self, "grid_calibration", None)
         params["arena_crop"] = self.active_arena_crop()
-        self.pause_playback_only();self.export_worker=BatchExportWorker(params);self.export_worker.progressChanged.connect(self.progress.setValue);self.export_worker.statusChanged.connect(self.log);self.export_worker.doneSignal.connect(self.on_export_done);self.export_worker.errorSignal.connect(self.on_export_error);self.set_export_busy(True);self.export_worker.start()
+        self.pause_playback_only()
+        self.export_worker = BatchExportWorker(params)
+        self.export_worker.progressChanged.connect(self.progress.setValue)
+        self.export_worker.statusChanged.connect(self.log)
+        self.export_worker.finished.connect(self.on_export_finished)
+        self.set_export_busy(True)
+        self.export_worker.start()
+
+    def on_export_finished(self):
+        worker = self.export_worker
+        if worker is None or worker is not self.sender():
+            return
+        if worker.error:
+            self.on_export_error(worker.error)
+        else:
+            self.on_export_done(worker.message)
+
+    def stop_export_worker(self):
+        if self.export_worker is not None:
+            self.export_worker.cancel()
+            self.export_worker.wait()
+            self.export_worker = None
+
     def start_recording_session(self,out):
         os.makedirs(out,exist_ok=True);self.recording_started_dir=out;self.recording_export_raw=self.chk_export_raw.isChecked();self.recording_export_annotated=self.chk_export_annotated.isChecked();self.recording_export_csv=self.chk_export_csv.isChecked();self.recording_imgsz=int(self.imgsz_combo.currentData());self.recording_frame_count=0;self.recording_csv_rows=[];self.recording_zones=self.current_analysis_zones();self.recording_standing_settings=self.get_standing_settings();self.state.reset();self._save_zone_reference_for_output(out,"webcam_capture",self.last_live_frame);roi=self.confirmed_roi or tuple(self.preview.crop);x1,y1,x2,y2=roi;cw,ch=x2-x1,y2-y1;ow,oh=cw,ch;self.recording_raw_path=os.path.join(out,"webcam_capture_ROIVIDEO.mp4");self.recording_ann_path=os.path.join(out,"webcam_capture_ANNOTATIONVIDEO.mp4");self.recording_csv_path=os.path.join(out,"webcam_capture_CSV.csv")
         if self.recording_export_raw:self.recording_raw_writer=cv2.VideoWriter(self.recording_raw_path,cv2.VideoWriter_fourcc(*"mp4v"),self.fps,(ow,oh))
@@ -4045,7 +3988,7 @@ class MainWindow(QWidget):
     def on_export_error(self,text):self.set_export_busy(False);self.export_worker=None;self.log(text);QMessageBox.critical(self,"Error",text)
     def closeEvent(self,event):
         self.pause_playback_only();self.stop_recording_session(True)
-        if self.export_worker is not None and self.export_worker.isRunning():self.export_worker.cancel();self.export_worker.wait(1500)
+        self.stop_export_worker()
         self.stop_live_worker();safe_release(self.cap);return super().closeEvent(event)
 
 
