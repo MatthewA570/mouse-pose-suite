@@ -19,6 +19,7 @@ from ...common.fields import Dropdown
 from .legacy import LABELS, NAME_TO_IDX, POINT_COLORS, SKELETON, qpixmap_from_bgr
 
 _COLORS = [QColor(*bgr[::-1]) for bgr in POINT_COLORS]
+_COLORS[NAME_TO_IDX["middle tail"]] = QColor("#9254df")
 _EDGES = [(NAME_TO_IDX[a], NAME_TO_IDX[b]) for a, b in SKELETON]
 _TRACK_ACCENT = "#76e2db"
 
@@ -132,13 +133,6 @@ class PoseDetail(QWidget):
             row = QPushButton()
             row.setObjectName("poseRow")
             row.setFixedHeight(28)
-            row.setStyleSheet("""
-                QPushButton#poseRow {min-height:27px; background:#faf9f1; border:none; border-bottom:1px solid #b9c6c1; border-radius:0; margin:0; padding:0;}
-                QPushButton#poseRow:hover:enabled, QPushButton#poseRow:checked {background:#d9ece8;}
-                QPushButton#poseRow:focus {border:1px solid #006e72;}
-                QPushButton#poseRow QLabel {background:transparent; border:none; font-size:12px;}
-                QPushButton#poseRow QLabel:disabled {color:#5f6e6c;}
-            """)
             line = QHBoxLayout(row)
             line.setContentsMargins(4, 0, 4, 0)
             if i >= 0:
@@ -170,7 +164,7 @@ class PoseDetail(QWidget):
         bar = QHBoxLayout(self.pin_bar)
         bar.setContentsMargins(16, 8, 16, 8)
         self.pin_text = QLabel()
-        self.pin_text.setStyleSheet("font-size:12px;color:#006e72")
+        self.pin_text.setObjectName("pinText")
         bar.addWidget(self.pin_text, 1)
         self.unpin = QPushButton("Unpin")
         self.unpin.setObjectName("compact")

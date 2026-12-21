@@ -6,8 +6,8 @@ from PyQt5.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import QWidget
 
+from ...common import styles
 from ...common.labels import detect_schema_from_kpt_count
-from ...common.styles import BG_0, TEXT_DIM
 
 
 class PoseCanvas(QWidget):
@@ -74,9 +74,9 @@ class PoseCanvas(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor(BG_0))
+        p.fillRect(self.rect(), QColor(styles.colors.window))
         if self.image.isNull():
-            p.setPen(QColor(TEXT_DIM))
+            p.setPen(QColor(styles.colors.secondary))
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Open a project to begin")
             return
         s, ox, oy = self._transform()

@@ -8,6 +8,7 @@ from typing import Dict, List
 from PyQt5.QtCore import QSize
 from PyQt5.QtGui import QKeySequence
 from PyQt5.QtWidgets import (
+    QApplication,
     QDialog,
     QGroupBox,
     QHBoxLayout,
@@ -24,7 +25,7 @@ from PyQt5.QtWidgets import (
 
 from .common.cheatsheet import GLOBAL_SHORTCUTS
 from .common.log_dock import LogDock
-from .common.styles import COMPACT_QSS
+from .common.styles import COMPACT_QSS, THEME_KEY, apply_theme
 from .common.top_tabs import ToolSidebar
 
 
@@ -126,6 +127,7 @@ class MainWindow(QMainWindow):
         workspace.setSpacing(0)
         lay.addLayout(workspace, 1)
         self.tabs = ToolSidebar(TOOLS, self.select_tool, self.show_help)
+        self.tabs.theme.toggled.connect(self._set_theme)
         self.tabs.density.toggled.connect(self._set_density)
         workspace.addWidget(self.tabs)
         self.stack = ToolStack()
@@ -143,6 +145,10 @@ class MainWindow(QMainWindow):
         ctx.handoff.requested.connect(self._on_handoff)
         self._setup_shortcuts()
         self.select_tool(self._current_key)
+
+    def _set_theme(self, dark):
+        apply_theme(QApplication.instance(), dark)
+        self.ctx.recent.settings.setValue(THEME_KEY, dark)
 
     def _set_density(self, compact):
         self.setStyleSheet(COMPACT_QSS if compact else "")

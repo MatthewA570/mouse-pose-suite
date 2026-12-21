@@ -32,7 +32,7 @@ class ErrorDialog(QDialog):
         v.setContentsMargins(16, 16, 16, 16)
         v.setSpacing(8)
         self.header = QLabel("")
-        self.header.setStyleSheet("color:#a43926;font-weight:700;font-size:14px;")
+        self.header.setObjectName("errorHeading")
         self.header.setTextFormat(Qt.TextFormat.PlainText)
         self.header.setWordWrap(True)
         v.addWidget(self.header)

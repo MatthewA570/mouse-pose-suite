@@ -1313,12 +1313,7 @@ class ZoneCsvView(QWidget):
 
     def _row_bg(self, rgb, mix=.20):
         r, g, b = [int(max(0, min(255, c))) for c in rgb]
-        base = (250, 249, 241)
-        return QColor(
-            int(base[0]*(1-mix)+r*mix),
-            int(base[1]*(1-mix)+g*mix),
-            int(base[2]*(1-mix)+b*mix),
-        )
+        return QColor(r, g, b, round(255 * mix))
 
     def _group_bg(self, gid):
         return self._row_bg(self._group_rgb(gid))
@@ -1369,8 +1364,6 @@ class ZoneCsvView(QWidget):
                             else Qt.Unchecked,
                         )
                         g.setText(1, "  " + (z.group_name or "Group"))
-                        g.setForeground(0, QBrush(QColor("#202d2d")))
-                        g.setForeground(1, QBrush(QColor("#202d2d")))
                         font = g.font(1)
                         font.setBold(True)
                         g.setFont(1, font)
@@ -1415,8 +1408,6 @@ class ZoneCsvView(QWidget):
                     Qt.Checked if z.zone_id in self.selected_ids else Qt.Unchecked,
                 )
                 item.setText(1, "  " + z.label)
-                item.setForeground(0, QBrush(QColor("#202d2d")))
-                item.setForeground(1, QBrush(QColor("#202d2d")))
 
                 rgb = self._group_rgb(z.group_id) if z.group_id else tuple(z.color)
                 row_bg = QBrush(

@@ -8,9 +8,7 @@ from PyQt5.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QFontDatabase, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import QWidget
 
-TRACK_ACCENT = QColor("#006e72")
-TEXT = QColor("#202d2d")
-MUTED = QColor("#5f6e6c")
+from ...common import styles
 
 
 def _timestamp(seconds: float) -> str:
@@ -168,7 +166,7 @@ class RangeTimeline(QWidget):
 
     def _paint_speeds(self, p, left, right):
         rect = self.slider_rect()
-        p.fillRect(rect, QColor("#d9ece8"))
+        p.fillRect(rect, QColor(styles.colors.selected))
         if not self._speeds:
             return
         if not self._peaks:
@@ -178,11 +176,13 @@ class RangeTimeline(QWidget):
         peak = max(self._peaks.values()) or 1
         for x, speed in self._peaks.items():
             height = max(2, round(speed / peak * rect.height()))
-            color = QColor("#006e72") if left <= x <= right else QColor("#91aaa5")
+            color = (
+                QColor(styles.colors.link) if left <= x <= right else QColor(styles.colors.muted)
+            )
             p.fillRect(x, int(rect.bottom()) - height, 1, height, color)
 
     def _paint_ruler(self, p, strip):
-        p.setPen(MUTED)
+        p.setPen(QColor(styles.colors.muted))
         ticks = max(1, min(self.maximum - self.minimum, int(strip.width() // 110)))
         for i in range(ticks + 1 if self.minimum != self.maximum else 1):
             frame = self.minimum + round((self.maximum - self.minimum) * i / ticks)
@@ -193,7 +193,7 @@ class RangeTimeline(QWidget):
             p.drawText(
                 QRectF(start, 0, width + 1, strip.top()), Qt.AlignmentFlag.AlignVCenter, label
             )
-        p.setPen(QColor("#718682"))
+        p.setPen(QColor(styles.colors.ticks))
         for i in range(ticks * 10 + 1):
             x = strip.left() + i * strip.width() / (ticks * 10)
             tick = 7 if i % 10 == 0 else 4
@@ -201,23 +201,23 @@ class RangeTimeline(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#f6f5ec"))
+        p.fillRect(self.rect(), QColor(styles.colors.toolbar))
         p.setFont(self.timeline_font)
-        p.setPen(QColor("#b9c6c1"))
+        p.setPen(QColor(styles.colors.border))
         strip = self.strip_rect()
         speed = self.slider_rect()
         divider = int(strip.left()) - 16
         p.drawLine(divider, 0, divider, int(speed.bottom()))
-        p.setPen(TEXT)
+        p.setPen(QColor(styles.colors.text))
         fps = f"{self.fps:.2f} fps" if self.fps else "Video"
         align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         ruler = QRectF(strip.left(), 0, strip.width(), strip.top())
         for label, row in ((fps, ruler), ("Filmstrip", strip), ("Speed", speed)):
             p.drawText(QRectF(16, row.top(), divider - 16, row.height()), align, label)
-        p.fillRect(strip, QColor("#e3e6dd"))
+        p.fillRect(strip, QColor(styles.colors.track))
         if not self.fps and not self.thumbs and self.maximum == self.minimum:
-            p.fillRect(speed, QColor("#e3e6dd"))
-            p.setPen(MUTED)
+            p.fillRect(speed, QColor(styles.colors.track))
+            p.setPen(QColor(styles.colors.muted))
             p.drawText(strip, Qt.AlignmentFlag.AlignCenter, "Open a video to inspect frames")
             return
         self._paint_ruler(p, strip)
@@ -235,15 +235,16 @@ class RangeTimeline(QWidget):
         p.fillRect(QRectF(strip.left(), strip.top(), left - strip.left(), strip.height()), shade)
         p.fillRect(QRectF(right, strip.top(), strip.right() - right, strip.height()), shade)
         self._paint_speeds(p, left, right)
-        p.setPen(QPen(TRACK_ACCENT, 2))
+        accent = QColor(styles.colors.accent)
+        p.setPen(QPen(accent, 2))
         p.drawRect(QRectF(left, strip.top(), right - left, strip.height()))
         for x in (left, right):
-            p.fillRect(QRectF(x - 3, strip.top() - 1, 6, strip.height() + 2), TRACK_ACCENT)
+            p.fillRect(QRectF(x - 3, strip.top() - 1, 6, strip.height() + 2), accent)
         x = round(self.value_to_x(self.playhead_value))
         p.drawLine(x, int(strip.top()) - 6, x, int(speed.bottom()))
-        p.fillRect(x - 4, int(strip.top()) - 8, 8, 6, TRACK_ACCENT)
+        p.fillRect(x - 4, int(strip.top()) - 8, 8, 6, accent)
 
-        p.setPen(TEXT)
+        p.setPen(QColor(styles.colors.text))
         start, end = self.left_value, self.right_value
         if self.fps:
             start, end = _timestamp(start / self.fps), _timestamp(end / self.fps)

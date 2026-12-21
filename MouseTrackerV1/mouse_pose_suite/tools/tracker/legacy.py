@@ -2629,12 +2629,7 @@ class MainWindow(QWidget):
             r, g, b = [int(clamp(c, 0, 255)) for c in rgb]
         except Exception:
             r, g, b = 79, 140, 255
-        base = (250, 249, 241)
-        return QColor(
-            int(round(base[0] * (1.0 - mix) + r * mix)),
-            int(round(base[1] * (1.0 - mix) + g * mix)),
-            int(round(base[2] * (1.0 - mix) + b * mix)),
-        )
+        return QColor(r, g, b, round(255 * mix))
 
     def _group_shared_color(self, group_id):
         member = next(
@@ -2759,10 +2754,6 @@ class MainWindow(QWidget):
         item.setText(2, "")
         self._set_tree_row_background(item, zone.group_id, zone_color=zone.color)
 
-        foreground = QBrush(QColor("#202d2d"))
-        item.setForeground(0, foreground)
-        item.setForeground(1, foreground)
-        item.setForeground(3, foreground)
 
         zone_id = str(zone.zone_id)
         swatch_host = self._make_centered_color_swatch(
@@ -2800,10 +2791,6 @@ class MainWindow(QWidget):
 
         rgb = self._group_shared_color(group_id)
         self._set_tree_row_background(item, group_id, zone_color=rgb)
-        foreground = QBrush(QColor("#202d2d"))
-        item.setForeground(0, foreground)
-        item.setForeground(1, foreground)
-        item.setForeground(3, foreground)
         font = item.font(1)
         font.setBold(True)
         item.setFont(1, font)
@@ -2905,7 +2892,6 @@ class MainWindow(QWidget):
                         0, qt_checked() if selected else qt_unchecked()
                     )
                     item.setSelected(selected)
-                    item.setForeground(1, QBrush(QColor("#202d2d")))
                 for j in range(item.childCount()):
                     visit(item.child(j))
 

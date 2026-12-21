@@ -4,8 +4,8 @@ from PyQt5.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import QWidget
 
+from ...common import styles
 from ...common.labels import detect_schema_from_kpt_count
-from ...common.styles import BG_0, TEXT_DIM
 from ..label_editor.mujan_io import bbox_from_record, get_point, mouse_keys, record_labels
 
 
@@ -31,9 +31,9 @@ class QualityCanvas(QWidget):
         s=min(self.width()/max(1,self.image.width()),self.height()/max(1,self.image.height())); return s,(self.width()-self.image.width()*s)/2,(self.height()-self.image.height()*s)/2
     def paintEvent(self,e):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor(BG_0))
+        p.fillRect(self.rect(), QColor(styles.colors.window))
         if self.image.isNull():
-            p.setPen(QColor(TEXT_DIM))
+            p.setPen(QColor(styles.colors.secondary))
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Open a project to begin")
             return
         s,ox,oy=self._tr(); p.drawPixmap(QRectF(ox,oy,self.image.width()*s,self.image.height()*s),self.pix,QRectF(self.pix.rect()))

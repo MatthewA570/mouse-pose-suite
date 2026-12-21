@@ -491,7 +491,7 @@ class TrackerView(LegacyMainWindow):
         self.previous = button("", lambda: self.step_frame(-1), "prev", tip="Previous frame (A)")
         self.next_frame = button("", lambda: self.step_frame(1), "next", tip="Next frame (D)")
         self.current_time_label = QLabel()
-        self.current_time_label.setStyleSheet("color:#006e72; font-weight:600")
+        self.current_time_label.setObjectName("currentTime")
         for control in (self.btn_set_in, self.btn_set_out):
             row.addWidget(control)
         row.addStretch()

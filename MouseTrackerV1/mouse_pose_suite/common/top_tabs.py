@@ -1,6 +1,7 @@
 from PyQt5.QtCore import QSize
 from PyQt5.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
+from . import styles
 from .icons import icon
 
 
@@ -50,6 +51,13 @@ class ToolSidebar(QFrame):
             self._buttons[tool.key] = button
             layout.addWidget(button)
         layout.addStretch()
+        self.theme = QPushButton()
+        self.theme.setObjectName("navItem")
+        self.theme.setCheckable(True)
+        self.theme.setChecked(styles.colors is styles.DARK)
+        self.theme.toggled.connect(self._update_theme_button)
+        self._update_theme_button(self.theme.isChecked())
+        layout.addWidget(self.theme)
         self.density = QPushButton(icon("density"), "Compact controls")
         self.density.setObjectName("navItem")
         self.density.setCheckable(True)
@@ -63,6 +71,13 @@ class ToolSidebar(QFrame):
         self.help_btn.clicked.connect(show_help)
         layout.addWidget(self.help_btn)
         self._refresh()
+
+    def _update_theme_button(self, dark):
+        action = "Light mode" if dark else "Dark mode"
+        self.theme.setIcon(icon("sun" if dark else "moon"))
+        self.theme.setAccessibleName(action)
+        self.theme.setToolTip(f"Switch to {action.lower()}")
+        self.theme.setText("" if self._collapsed else action)
 
     def select(self, key):
         self._buttons[key].setChecked(True)
@@ -84,6 +99,6 @@ class ToolSidebar(QFrame):
         self.toggle_button.setToolTip(action)
         for label in [self.brand, *self._sections]:
             label.setVisible(not self._collapsed)
-        for button in [*self._buttons.values(), self.density, self.help_btn]:
+        for button in [*self._buttons.values(), self.theme, self.density, self.help_btn]:
             button.setText("" if self._collapsed else button.accessibleName())
         self.setFixedWidth(56 if self._collapsed else max(198, self.sizeHint().width()))

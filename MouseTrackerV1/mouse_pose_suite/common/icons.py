@@ -1,10 +1,10 @@
 """Single-stroke icons shared by the workspace and Tracker."""
 
-from PyQt5.QtCore import QByteArray, Qt
-from PyQt5.QtGui import QIcon, QPainter, QPixmap
+from PyQt5.QtCore import QByteArray, QRectF, Qt
+from PyQt5.QtGui import QIcon, QIconEngine, QPainter, QPixmap
 from PyQt5.QtSvg import QSvgRenderer
 
-from .styles import ACCENT, TEXT_DIM
+from . import styles
 
 _PATHS = {
     "logo": "M7 12c-8-9 3-12 4-5h2c2-8 11-1 4 5l-2 6-3 3-3-3z M10 13h.1M14 13h.1M11 18h2",
@@ -14,6 +14,8 @@ _PATHS = {
     "edit": "M4 16L17 3l4 4L8 20l-5 1z M14 6l4 4",
     "quality": "M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0M8 12l3 3 5-6",
     "merge": "M4 20v-4q0-4 4-4h8q4 0 4 4v4M12 12V3m-4 4 4-4 4 4",
+    "sun": "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5",
+    "moon": "M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z",
     "density": "M4 4h16M4 20h16M4 12h16M12 6v3m-2-2 2 2 2-2M12 18v-3m-2 2 2-2 2 2",
     "panel": "M3 4h18v16H3zM10 4v16",
     "help": "M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0 M9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3v.1",
@@ -35,19 +37,39 @@ _PATHS = {
 }
 
 
-def icon(name: str, color: str = TEXT_DIM) -> QIcon:
-    result = QIcon()
-    for state, stroke in ((QIcon.State.Off, color), (QIcon.State.On, ACCENT)):
-        fill = stroke if name in {"play", "pause", "prev", "next", "stop"} else "none"
-        svg = (
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-            f'<path d="{_PATHS[name]}" stroke="{stroke}" fill="{fill}" stroke-width="1.65" '
-            'stroke-linecap="round" stroke-linejoin="round"/></svg>'
-        )
-        pixmap = QPixmap(64, 64)
+class _Symbol(QIconEngine):
+    def __init__(self, name, color):
+        super().__init__()
+        self.name = name
+        self.color = color
+
+    def clone(self):
+        return _Symbol(self.name, self.color)
+
+    def pixmap(self, size, mode, state):
+        pixmap = QPixmap(size)
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
-        QSvgRenderer(QByteArray(svg.encode())).render(painter)
+        self.paint(painter, pixmap.rect(), mode, state)
         painter.end()
-        result.addPixmap(pixmap, QIcon.Mode.Normal, state)
-    return result
+        return pixmap
+
+    def paint(self, painter, rect, mode, state):
+        stroke = self.color or styles.colors.secondary
+        if state == QIcon.State.On or stroke == styles.ACCENT:
+            stroke = styles.colors.link
+        elif stroke == "#ffffff":
+            stroke = styles.colors.on_accent
+        if mode == QIcon.Mode.Disabled:
+            stroke = styles.colors.disabled
+        fill = stroke if self.name in {"play", "pause", "prev", "next", "stop"} else "none"
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            f'<path d="{_PATHS[self.name]}" stroke="{stroke}" fill="{fill}" stroke-width="1.65" '
+            'stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        )
+        QSvgRenderer(QByteArray(svg.encode())).render(painter, QRectF(rect))
+
+
+def icon(name: str, color: str | None = None) -> QIcon:
+    return QIcon(_Symbol(name, color))
