@@ -31,3 +31,13 @@ extraPaths = ["MouseTrackerV1", "scripts/verification"]
 include = ["MouseTrackerV1", "scripts"]
 exclude = ["**/__pycache__", "**/node_modules", "**/.venv"]
 enableTypeIgnoreComments = false
+
+[tool.coverage.run]
+branch = true
+source = ["MouseTrackerV1"]
+omit = ["*/tests/*"]
+patch = ["subprocess"]
+parallel = true
+
+[tool.coverage.report]
+include_namespace_packages = true

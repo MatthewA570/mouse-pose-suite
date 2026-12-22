@@ -2069,7 +2069,8 @@ class BatchExportWorker(QThread):
                 if self._cancel:
                     return "Export canceled."
                 frame_idx=start+done;ok,frame=cap.read()
-                if not ok:break
+                if not ok:
+                    raise RuntimeError(f"Could not decode frame {frame_idx} during export.")
                 crop=frame[y1:y2,x1:x2]
                 if crop.size==0:raise RuntimeError("The ROI crop result is empty.")
                 kxy=kcf=None;bc=0.0;t=frame_idx/fps

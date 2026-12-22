@@ -37,3 +37,4 @@ AGENTS.md
 /research-archive/
 /MouseTrackerV1/arena.json
 /MouseTrackerV1/arena.png
+.coverage.*

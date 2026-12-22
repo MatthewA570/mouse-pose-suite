@@ -21,14 +21,19 @@ def drive(args, out, report):
     from PyQt5.QtCore import QT_VERSION_STR, QEventLoop, QTimer
     from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox, QPushButton, QScrollArea
 
+    from annotations import verify_annotations
     from mouse_pose_suite.app import AppContext, MainWindow, apply_global_style
     from mouse_pose_suite.common.arena_dialog import ArenaDialog
     from mouse_pose_suite.main_window import TOOLS
+    from mouse_pose_suite.tools.batch_predict import workers
     from mouse_pose_suite.tools.batch_predict.view import BatchPredictView
     from mouse_pose_suite.tools.tracker import legacy
     from mouse_pose_suite.tools.tracker.view import TrackerView
     from mouse_pose_suite.tools.zone_csv.view import ZoneCsvView
     from trajectory import (
+        FPS,
+        MARKER_X_PX,
+        SIZE,
         MarkerDetector,
         calibration,
         check_batch,
@@ -36,6 +41,7 @@ def drive(args, out, report):
         check_heatmap,
         check_video,
         make_clip,
+        marker_worker,
         require,
     )
 
@@ -135,9 +141,15 @@ def drive(args, out, report):
             require(page.arena_calibration[key] == value, f"Calibration changed {key}")
         report["calibration"] = page.arena_label.text()
         capture("approved")
-        if model is None:
-            return
-        report.update(detector=str(model), scope="Batch YOLO integration only")
+        fixture = model is None
+        if fixture:
+            model = out / "synthetic-marker-detector"
+            model.touch()
+            stack.enter_context(patch.object(workers, "gpu_process_main", marker_worker))
+        report.update(
+            detector=str(model),
+            scope="known trajectory" if fixture else "Batch YOLO integration only",
+        )
         folder = out / "batch-output"
         folder.mkdir()
         with patch.object(QFileDialog, "getOpenFileName", return_value=(str(model), "")):
@@ -148,15 +160,25 @@ def drive(args, out, report):
         wait_for(lambda: page.worker is None, "Batch Predict worker shutdown")
         capture("completed")
         require(page.edit_zones.isEnabled(), page.p_status.text())
-        report["results"] = check_batch(folder)
+        results = check_batch(folder, fixture)
+        raw = folder / "markers_ROIVIDEO.mp4"
+        annotated = folder / "markers_ANNOTATIONVIDEO.mp4"
+        check_video(raw, annotated, len(MARKER_X_PX), FPS, SIZE, markers=True)
         click(page.edit_zones)
         zones = window.stack.currentWidget()
+        if not isinstance(zones, ZoneCsvView):
+            raise RuntimeError("Batch Predict did not open Edit Analysis Zones")
+        job = zones.current_job()
         require(
-            isinstance(zones, ZoneCsvView)
+            job is not None
+            and job.video_path == raw
+            and job.csv_path == folder / "markers_CSV.csv"
             and zones.overlay is not None
-            and zones.frame_count == report["results"]["frames"],
+            and zones.overlay.has_keypoints
+            and zones.frame_count == results["frames"],
             "Batch handoff failed",
         )
+        report["batch" if args.command == "all" else "results"] = results
         capture("batch-handoff")
 
     def error(parent, title, text, *unused):
@@ -194,6 +216,7 @@ def drive(args, out, report):
             if args.command == "tabs":
                 return
             verify_batch(None)
+            report["annotations"] = verify_annotations(window, out, click, wait_for, capture)
             select_tab(next(tool for tool in TOOLS if tool.key == "tracker"))
         else:
             capture("tracker")
@@ -260,14 +283,16 @@ def drive(args, out, report):
         zones = window.stack.currentWidget()
         if not isinstance(zones, ZoneCsvView):
             raise RuntimeError("Tracker did not open Edit Analysis Zones")
+        job = zones.current_job()
         require(
-            zones.frame_count == count
+            job is not None
+            and job.video_path == raw
+            and job.csv_path == csv_path
+            and zones.frame_count == count
             and zones.overlay is not None
             and zones.overlay.has_keypoints
             and zones.overlay.available(0)
-            and zones.overlay.available(count - 1)
-            and raw.name in zones.job_info.text()
-            and csv_path.name in zones.job_info.text(),
+            and zones.overlay.available(count - 1),
             "Zone editor did not open the exported pair",
         )
         capture("handoff")

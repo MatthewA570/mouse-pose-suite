@@ -10,9 +10,17 @@ permissions:
 
 jobs:
   quality:
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [static, tests]
+    defaults:
+      run:
+        shell: bash
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       QT_QPA_PLATFORM: offscreen
       YOLO_OFFLINE: "true"
       YOLO_AUTOINSTALL: "0"
@@ -30,11 +38,35 @@ jobs:
         run: |
           python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r MouseTrackerV1/mouse_pose_suite/requirements.txt -r requirements-dev.txt
+      - name: Prepare report directory
+        run: mkdir -p output
       - name: Validate the staged hook configuration
+        if: matrix.check == 'static'
         run: pre-commit validate-config
       - name: Check Python and repository files
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: python scripts/quality.py --base "$BASE_SHA"
-      - name: Run tests including the offscreen verification journey
-        run: python -m pytest -q
+        if: matrix.check == 'static'
+        run: python scripts/quality.py --base "$BASE_SHA" 2>&1 | tee output/quality.txt
+      - name: Report code health changes
+        if: "!cancelled() && matrix.check == 'static'"
+        run: python scripts/code_health.py --base "$BASE_SHA" | tee output/health.txt
+      - name: Run tests and offscreen workflows
+        if: matrix.check == 'tests'
+        run: python -m coverage run -m pytest -q --junitxml=output/tests.xml
+      - name: Check changed application lines
+        if: "!cancelled() && matrix.check == 'tests'"
+        run: |
+          python -m coverage combine
+          python -m coverage json -o output/coverage.json
+          python scripts/coverage_check.py --base "$BASE_SHA" | tee output/coverage.txt
+      - name: Retain diagnostic reports
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: quality-${{ matrix.check }}
+          retention-days: 7
+          path: |
+            output/quality.txt
+            output/health.txt
+            output/tests.xml
+            output/coverage.json
+            output/coverage.txt

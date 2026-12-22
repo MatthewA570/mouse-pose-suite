@@ -340,13 +340,25 @@ class LabelEditorView(QWidget):
         if not item:return
         try:item.save(); self.dirty=False; self.ctx.log_line(f"Saved {item.annotations_path}","ok")
         except Exception as e:self.ctx.log_line(str(e),"error")
-    def save_all(self):
-        if not self.project:return
-        try:self.project.save_all(); self.dirty=False; self.ctx.log_line("Label Editor: all annotations saved.","ok")
-        except Exception as e:QMessageBox.critical(self,"Save All",str(e)); self.ctx.log_line(str(e),"error")
+    def save_all(self) -> bool:
+        if not self.project:
+            return False
+        try:
+            self.project.save_all()
+        except Exception as exc:
+            QMessageBox.critical(self, "Save All", str(exc))
+            self.ctx.log_line(str(exc), "error")
+            return False
+        self.autosave.stop()
+        self.dirty = False
+        self.ctx.log_line("Label Editor: all annotations saved.", "ok")
+        return True
+
     def send_quality_check(self):
-        if not self.project:return
-        self.save_all(); self.ctx.handoff.send("quality_check",{"project_dir":str(self.project.root),"corrected_project":str(self.project.root)})
+        if self.project and self.save_all():
+            root = str(self.project.root)
+            self.ctx.handoff.send("quality_check", {"project_dir": root, "corrected_project": root})
+
     def receive_handoff(self,payload):
         data=getattr(payload,"data",{}) or {}
         project_dir=data.get("project_dir") or data.get("corrected_project")

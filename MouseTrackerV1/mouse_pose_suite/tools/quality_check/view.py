@@ -238,10 +238,18 @@ class QualityCheckView(QWidget):
         if rec is None:return
         if QMessageBox.question(self,"Delete Record","Delete this JSON record? The image/video file will not be removed.")!=QMessageBox.Yes:return
         item.records.pop(ri);self.outliers=set();self._rebuild_refs()
-    def save_all(self):
-        if not self.project:return
-        try:self.project.save_all();self.ctx.log_line("Quality Check JSON saved.","ok")
-        except Exception as e:QMessageBox.critical(self,"Save",str(e));self.ctx.log_line(str(e),"error")
+    def save_all(self) -> bool:
+        if not self.project:
+            return False
+        try:
+            self.project.save_all()
+        except Exception as exc:
+            QMessageBox.critical(self, "Save", str(exc))
+            self.ctx.log_line(str(exc), "error")
+            return False
+        self.ctx.log_line("Quality Check JSON saved.", "ok")
+        return True
+
     def run_outliers(self):
         self.outliers=set()
         if not self.project:return
@@ -284,7 +292,10 @@ class QualityCheckView(QWidget):
             res=export_yolo_pose(samples,out,self.train.value(),self.val.value(),self.test.value(),int(self.kpt_count.currentText()),self.padding.value(),self.skip_empty.isChecked());self.ctx.log_line(f"YOLO-Pose export complete: {res}","ok");QMessageBox.information(self,"Export",f"Exported {res['total']} samples to\n{res['output']}")
         except Exception as e:QMessageBox.critical(self,"Export",str(e));self.ctx.log_line(str(e),"error")
     def send_merge(self):
-        if self.project:self.save_all();self.ctx.handoff.send("dataset_merge",{"project_dir":str(self.project.root),"dataset_ready":str(self.project.root)})
+        if self.project and self.save_all():
+            root = str(self.project.root)
+            self.ctx.handoff.send("dataset_merge", {"project_dir": root, "dataset_ready": root})
+
     def receive_handoff(self,payload):
         data=getattr(payload,"data",{}) or {};p=data.get("corrected_project") or data.get("project_dir");
         if p and Path(p).exists():self.open_project(str(p))
