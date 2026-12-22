@@ -4,6 +4,7 @@ from PyQt5.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import QWidget
 
+from ...common import styles
 from ...common.labels import detect_schema_from_kpt_count
 from ..label_editor.mujan_io import bbox_from_record, get_point, mouse_keys, record_labels
 
@@ -11,14 +12,30 @@ from ..label_editor.mujan_io import bbox_from_record, get_point, mouse_keys, rec
 class QualityCanvas(QWidget):
     imageClicked=pyqtSignal(float,float)
     def __init__(self,parent=None):
-        super().__init__(parent); self.setMinimumSize(620,440); self.image=QImage(); self.pix=QPixmap(); self.record=None; self.selected_kpt=0; self.edit_mode=False; self.show_bbox=True; self.show_skeleton=True; self.show_hud=True; self.show_labels=True; self.bbox_padding=8
+        super().__init__(parent)
+        self.setMinimumSize(240, 180)
+        self.image = QImage()
+        self.pix = QPixmap()
+        self.record = None
+        self.selected_kpt = 0
+        self.edit_mode = False
+        self.show_bbox = True
+        self.show_skeleton = True
+        self.show_hud = True
+        self.show_labels = True
+        self.bbox_padding = 8
+
     def set_data(self,image,record): self.image=image.copy() if not image.isNull() else QImage(); self.pix=QPixmap.fromImage(self.image) if not self.image.isNull() else QPixmap(); self.record=record; self.update()
     def _tr(self):
         if self.image.isNull():return 1,0,0
         s=min(self.width()/max(1,self.image.width()),self.height()/max(1,self.image.height())); return s,(self.width()-self.image.width()*s)/2,(self.height()-self.image.height()*s)/2
     def paintEvent(self,e):
-        p=QPainter(self); p.fillRect(self.rect(),QColor("#080b10"))
-        if self.image.isNull():p.setPen(QColor("#778495"));p.drawText(self.rect(),Qt.AlignCenter,"Open project");return
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor(styles.colors.window))
+        if self.image.isNull():
+            p.setPen(QColor(styles.colors.secondary))
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Open a project to begin")
+            return
         s,ox,oy=self._tr(); p.drawPixmap(QRectF(ox,oy,self.image.width()*s,self.image.height()*s),self.pix,QRectF(self.pix.rect()))
         rec=self.record or {}; labels=record_labels(rec)
         if self.show_bbox:

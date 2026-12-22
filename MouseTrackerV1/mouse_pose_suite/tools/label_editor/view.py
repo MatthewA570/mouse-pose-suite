@@ -2,24 +2,43 @@ from __future__ import annotations
 
 import copy
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
-from PyQt5.QtCore import QTimer, Qt
+from PyQt5.QtCore import QSize, Qt, QTimer
 from PyQt5.QtGui import QImage, QKeySequence
 from PyQt5.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox,
-    QPushButton, QShortcut, QSplitter, QUndoStack, QVBoxLayout, QWidget,
+    QFileDialog,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QShortcut,
+    QUndoStack,
+    QWidget,
 )
 
+from ...common.fields import Dropdown, Switch
 from ...common.cheatsheet import LABEL_EDITOR_SHORTCUTS
+from ...common.icons import icon
 from .canvas import PoseCanvas
 from .mujan_io import (
-    copy_coords, ensure_mouse, get_point, mouse_keys, next_mouse_key, record_labels,
-    restore_coords, set_point, get_bbox, set_bbox, get_visibility, set_visibility,
+    copy_coords,
+    ensure_mouse,
+    get_bbox,
+    get_point,
+    get_visibility,
+    mouse_keys,
+    next_mouse_key,
+    record_labels,
+    restore_coords,
+    set_bbox,
+    set_point,
+    set_visibility,
 )
 from .project import LabelProject, ProjectItem
 from .timeline import FrameTimeline
 from .undo_cmds import CoordsSnapshotCommand
+from .workspace import AnnotationWorkspace, action, caption, row, section
 
 
 def _load_qimage(path: Path) -> QImage:
@@ -50,50 +69,86 @@ class LabelEditorView(QWidget):
         self._build_ui(); self._setup_shortcuts()
 
     def _build_ui(self):
-        root = QVBoxLayout(self); root.setContentsMargins(8,8,8,8)
-        top = QHBoxLayout()
-        self.project_label = QLabel("Project: not loaded")
-        btn_open = QPushButton("Open Project"); btn_open.clicked.connect(self.open_project)
-        btn_save = QPushButton("Save All"); btn_save.setObjectName("primary"); btn_save.clicked.connect(self.save_all)
-        btn_send = QPushButton("Send to Quality Check →"); btn_send.clicked.connect(self.send_quality_check)
+        self.canvas = PoseCanvas()
+        self.canvas.imageClicked.connect(self._canvas_click)
+        work = AnnotationWorkspace(
+            self,
+            "Label Editor",
+            "Project items",
+            self.canvas,
+            action("Save All", self.save_all, "primary"),
+            action("Send to Quality Check", self.send_quality_check, symbol="quality"),
+        )
+        self.project_label = work.path
+        self.item_list = work.items
+        self.item_list.currentRowChanged.connect(self._item_changed)
         self.mode_label = QLabel("VIEW")
-        top.addWidget(btn_open); top.addWidget(btn_save); top.addWidget(btn_send); top.addWidget(self.project_label,1); top.addWidget(self.mode_label)
-        root.addLayout(top)
+        self.mode_label.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.mode_label.setToolTip("Press Tab to switch between viewing and editing")
+        self.info = caption("No frame loaded")
+        work.center.insertLayout(0, row(self.info, self.mode_label))
+        self.timeline = FrameTimeline()
+        self.timeline.frameChanged.connect(self._timeline_changed)
+        self.btn_prev = action("", lambda: self.step_frame(-1), "compact", "prev")
+        self.btn_prev.setAccessibleName("Previous Frame")
+        self.btn_prev.setToolTip("Previous frame (A)")
+        self.btn_next = action("", lambda: self.step_frame(1), "compact", "next")
+        self.btn_next.setAccessibleName("Next Frame")
+        self.btn_next.setToolTip("Next frame (D)")
+        work.navigation.addWidget(self.btn_prev)
+        work.navigation.addWidget(self.timeline, 1)
+        work.navigation.addWidget(self.btn_next)
 
-        split = QSplitter(Qt.Horizontal)
-        # left item list
-        left = QWidget(); lv = QVBoxLayout(left); lv.setContentsMargins(0,0,0,0)
-        lv.addWidget(QLabel("Items")); self.item_list = QListWidget(); self.item_list.currentRowChanged.connect(self._item_changed); lv.addWidget(self.item_list,1)
-        split.addWidget(left)
-        # center
-        center = QWidget(); cv = QVBoxLayout(center); cv.setContentsMargins(0,0,0,0)
-        self.canvas = PoseCanvas(); self.canvas.imageClicked.connect(self._canvas_click); cv.addWidget(self.canvas,1)
-        self.timeline = FrameTimeline(); self.timeline.frameChanged.connect(self._timeline_changed); cv.addWidget(self.timeline)
-        nav=QHBoxLayout(); self.btn_prev=QPushButton("← Previous Frame"); self.btn_next=QPushButton("Next Frame →"); self.btn_prev.clicked.connect(lambda:self.step_frame(-1)); self.btn_next.clicked.connect(lambda:self.step_frame(1)); nav.addWidget(self.btn_prev); nav.addWidget(self.btn_next); cv.addLayout(nav)
-        split.addWidget(center)
-        # right
-        right=QWidget(); rv=QVBoxLayout(right); rv.setContentsMargins(0,0,0,0)
-        rv.addWidget(QLabel("Mouse Object")); self.mouse_combo=QComboBox(); self.mouse_combo.currentTextChanged.connect(self._mouse_changed); rv.addWidget(self.mouse_combo)
-        mouse_row=QHBoxLayout(); bnew=QPushButton("Place Mouse Wizard"); bnew.clicked.connect(self.start_wizard); bdel=QPushButton("Delete Mouse"); bdel.clicked.connect(self.delete_mouse); mouse_row.addWidget(bnew); mouse_row.addWidget(bdel); rv.addLayout(mouse_row)
-        rv.addWidget(QLabel("Keypoints")); self.kpt_list=QListWidget(); self.kpt_list.currentRowChanged.connect(self._kpt_changed); rv.addWidget(self.kpt_list,1)
-        self.visibility_combo = QComboBox()
+        self.mouse_combo = Dropdown()
+        self.mouse_combo.setAccessibleName("Mouse")
+        self.mouse_combo.currentTextChanged.connect(self._mouse_changed)
+        self.box_button = action("Draw body box", self._start_box, symbol="crop")
+        self.box_button.setToolTip("Click two opposite corners of the mouse body box")
+        mouse = section(
+            "Mouse",
+            self.mouse_combo,
+            row(
+                action("Place Mouse Wizard", self.start_wizard),
+                action("Delete mouse", self.delete_mouse, "danger"),
+            ),
+            self.box_button,
+        )
+        self.kpt_list = QListWidget()
+        self.kpt_list.setMinimumHeight(244)
+        self.kpt_list.setIconSize(QSize(16, 16))
+        self.kpt_list.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.kpt_list.currentRowChanged.connect(self._kpt_changed)
+        self.visibility_combo = Dropdown()
+        self.visibility_combo.setAccessibleName("Keypoint visibility")
         self.visibility_combo.addItems(["Unknown / unlabeled", "Occluded, locatable", "Visible"])
         self.visibility_combo.currentIndexChanged.connect(self._visibility_changed)
-        rv.addWidget(self.visibility_combo)
-        self.box_button = QPushButton("Draw Body Box (two corners)")
-        self.box_button.clicked.connect(self._start_box)
-        rv.addWidget(self.box_button)
-        self.observation_combo = QComboBox()
+        work.add_page(
+            "Annotate",
+            mouse,
+            section(
+                "Keypoints",
+                self.kpt_list,
+                self.visibility_combo,
+                action("Toggle edit mode", self.toggle_edit, "flat", "edit"),
+            ),
+        )
+        self.observation_combo = Dropdown()
         self.observation_combo.addItems(["uncertain", "visible", "partial", "hidden", "absent"])
         self.observation_combo.currentTextChanged.connect(self._observation_changed)
-        rv.addWidget(QLabel("Rat visibility in frame")); rv.addWidget(self.observation_combo)
-        self.review_checkbox = QCheckBox("Annotations reviewed")
+        self.review_checkbox = Switch("Annotations reviewed")
         self.review_checkbox.toggled.connect(self._review_changed)
-        rv.addWidget(self.review_checkbox)
-        self.info=QLabel("No frame loaded"); self.info.setWordWrap(True); rv.addWidget(self.info)
-        copy_row=QHBoxLayout(); bcopy=QPushButton("Copy Previous"); bcopy.clicked.connect(self.copy_previous); bghost=QPushButton("Ghost"); bghost.setCheckable(True); bghost.toggled.connect(self._ghost_toggled); copy_row.addWidget(bcopy); copy_row.addWidget(bghost); rv.addLayout(copy_row)
-        brevert=QPushButton("Revert Current Frame"); brevert.clicked.connect(self.revert_current); rv.addWidget(brevert)
-        split.addWidget(right); split.setSizes([220,900,300]); root.addWidget(split,1)
+        self.ghost = Switch("Show previous pose")
+        self.ghost.toggled.connect(self._ghost_toggled)
+        work.add_page(
+            "Frame",
+            section("Mouse visibility in frame", self.observation_combo, self.review_checkbox),
+            section(
+                "Frame actions",
+                self.ghost,
+                action("Copy previous pose", self.copy_previous),
+                action("Revert current frame", self.revert_current, "danger"),
+            ),
+        )
 
     # -------- data helpers --------
     def current_item(self) -> Optional[ProjectItem]:
@@ -111,8 +166,16 @@ class LabelEditorView(QWidget):
         try:
             project=LabelProject(path)
             if not project.items: raise RuntimeError("No items/<id>/{frames,annotations.json} were found.")
-            self.project=project; self.ctx.recent.remember_path("label_project",path); self.project_label.setText(f"Project: {path}")
-            self.item_list.blockSignals(True); self.item_list.clear(); [self.item_list.addItem(i.item_id) for i in project.items]; self.item_list.blockSignals(False)
+            self.project = project
+            self.ctx.recent.remember_path("label_project", path)
+            self.project_label.setText(Path(path).name)
+            self.project_label.setToolTip(str(path))
+            self.item_list.blockSignals(True)
+            self.item_list.clear()
+            for item in project.items:
+                entry = QListWidgetItem(item.item_id, self.item_list)
+                entry.setToolTip(item.item_id)
+            self.item_list.blockSignals(False)
             self.item_list.setCurrentRow(0); self.ctx.log_line(f"Label Editor opened project: {path}","ok")
         except Exception as e:
             QMessageBox.critical(self,"Open Project",str(e)); self.ctx.log_line(f"Label Editor open failed: {e}","error")
@@ -149,9 +212,15 @@ class LabelEditorView(QWidget):
         self.mouse_combo.blockSignals(False)
         labels=record_labels(rec); self.kpt_list.blockSignals(True); self.kpt_list.clear();
         for i,name in enumerate(labels):
-            pt=get_point(rec,self.selected_mouse,i) if self.selected_mouse else None; self.kpt_list.addItem(f"{i+1}. {name}" + ("  ✓" if pt else ""))
+            pt = get_point(rec, self.selected_mouse, i) if self.selected_mouse else None
+            entry = QListWidgetItem(f"{i+1}. {name}", self.kpt_list)
+            entry.setToolTip(name)
+            if pt:
+                entry.setIcon(icon("quality"))
         self.kpt_list.blockSignals(False); self.selected_kpt=max(0,min(self.selected_kpt,max(0,len(labels)-1))); self.kpt_list.setCurrentRow(self.selected_kpt if labels else -1)
-        self._refresh_canvas(); self.info.setText(f"{item.item_id} | frame {self.frame_index+1}/{len(item.records)} | {img_path.name}" + (" | modified" if self.dirty else ""))
+        self._refresh_canvas()
+        self.info.setText(("Modified · " if self.dirty else "") + img_path.name)
+        self.info.setToolTip(str(img_path))
 
     def _points_dict(self,rec):
         out={}; labels=record_labels(rec)
@@ -209,7 +278,7 @@ class LabelEditorView(QWidget):
             self._apply_edit(lambda r: ensure_mouse(r, mouse, len(record_labels(r))), "Add mouse")
             self.selected_mouse = mouse
         self.wizard_active=False; self.drawing_box=True; self.box_corner=None
-        self.ctx.log_line("Click two opposite corners of the rat body box. Escape cancels.")
+        self.ctx.log_line("Click two opposite corners of the mouse body box. Escape cancels.")
     def _canvas_click(self,button,x,y):
         if self.drawing_box:
             if button != int(Qt.LeftButton):return
@@ -289,7 +358,25 @@ class LabelEditorView(QWidget):
 
     def _setup_shortcuts(self):
         def add(seq,fn): s=QShortcut(QKeySequence(seq),self); s.activated.connect(fn); self._shortcuts.append(s)
-        add("A",lambda:self.step_frame(-1)); add("D",lambda:self.step_frame(1)); add("Shift+A",lambda:self.step_frame(-10)); add("Shift+D",lambda:self.step_frame(10)); add("Q",lambda:self.step_item(-1)); add("E",lambda:self.step_item(1)); add("Tab",self.toggle_edit); add("M",self.start_wizard); add("Backspace",self.wizard_back); add("Space",self.wizard_skip); add("Esc",self.cancel_wizard); add("V",self.copy_previous); add("G",lambda:self.canvas.__setattr__("ghost_enabled",not self.canvas.ghost_enabled) or self._refresh_canvas()); add("R",self.revert_current); add("Ctrl+S",self.save_current); add("Ctrl+Z",self.undo.undo); add("Ctrl+Shift+Z",self.undo.redo); add("F",self.canvas.fit)
+
+        add("A", lambda: self.step_frame(-1))
+        add("D", lambda: self.step_frame(1))
+        add("Shift+A", lambda: self.step_frame(-10))
+        add("Shift+D", lambda: self.step_frame(10))
+        add("Q", lambda: self.step_item(-1))
+        add("E", lambda: self.step_item(1))
+        add("Tab", self.toggle_edit)
+        add("M", self.start_wizard)
+        add("Backspace", self.wizard_back)
+        add("Space", self.wizard_skip)
+        add("Esc", self.cancel_wizard)
+        add("V", self.copy_previous)
+        add("G", self.ghost.toggle)
+        add("R", self.revert_current)
+        add("Ctrl+S", self.save_current)
+        add("Ctrl+Z", self.undo.undo)
+        add("Ctrl+Shift+Z", self.undo.redo)
+        add("F", self.canvas.fit)
         for i in range(1,10): add(str(i),lambda i=i:self.kpt_list.setCurrentRow(i-1))
     def shortcuts_help(self): return LABEL_EDITOR_SHORTCUTS
     def cleanup(self):

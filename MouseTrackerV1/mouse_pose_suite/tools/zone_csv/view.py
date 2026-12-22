@@ -16,12 +16,14 @@ import numpy as np
 from PyQt5.QtCore import QTimer, Qt
 from PyQt5.QtGui import QBrush, QColor, QKeySequence
 from PyQt5.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QDoubleSpinBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QGroupBox, QHBoxLayout,
-    QColorDialog, QHeaderView, QLabel, QLineEdit, QListWidget, QMenu, QMessageBox, QPushButton,
-    QShortcut, QSlider, QSplitter, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QApplication, QDoubleSpinBox, QDialog, QDialogButtonBox, QFileDialog, QGroupBox, QHBoxLayout,
+    QColorDialog, QLabel, QLineEdit, QListWidget, QMenu, QMessageBox, QPushButton,
+    QScrollArea, QShortcut, QSizePolicy, QSlider, QSplitter, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ...common.fields import Dropdown, Switch
 from ...common.arena import Calibration
+from ...common.icons import icon
 from ...common.pose_csv import spreadsheet_cell
 from ...common.arena_dialog import ArenaDialog
 from ..tracker.legacy import (
@@ -606,25 +608,19 @@ class ZoneCsvView(QWidget):
 
     def _build_ui(self):
         root = QVBoxLayout(self)
-        root.setContentsMargins(8, 8, 8, 8)
-        root.setSpacing(8)
+        root.setContentsMargins(16, 16, 16, 16)
+        split = QSplitter(Qt.Horizontal)
+        split.setChildrenCollapsible(False)
+        root.addWidget(split)
+        inputs = QWidget()
+        lv = QVBoxLayout(inputs)
+        lv.setContentsMargins(0, 0, 0, 0)
+        lv.setSpacing(16)
 
-        title = QLabel("Edit Analysis Zones")
-        title.setObjectName("mainTitle")
-        root.addWidget(title)
-        description = QLabel(
-            "Open a tracking CSV and its matching raw ROI video from any previous analysis. "
-            "No model or new tracking run is needed. Edit the zones, then use Save Configuration As… "
-            "to compare layouts while preserving the original results."
-        )
-        description.setWordWrap(True)
-        root.addWidget(description)
-        input_box = QGroupBox("Open Previously Analyzed Results")
-        ig = QGridLayout(input_box)
-        ig.setHorizontalSpacing(8)
-        ig.setVerticalSpacing(8)
-
-        self.video_mode = QComboBox()
+        input_box = QGroupBox("Tracking results")
+        ig = QVBoxLayout(input_box)
+        ig.setSpacing(8)
+        self.video_mode = Dropdown()
         self.video_mode.addItems(["Video folder", "Single video"])
         self.video_mode.currentIndexChanged.connect(self._sync_mode_from_video)
         self.video_edit = QLineEdit()
@@ -632,7 +628,7 @@ class ZoneCsvView(QWidget):
         self.video_browse = QPushButton("Browse")
         self.video_browse.clicked.connect(self._pick_video_input)
 
-        self.csv_mode = QComboBox()
+        self.csv_mode = Dropdown()
         self.csv_mode.addItems(["CSV folder", "Single CSV"])
         self.csv_mode.currentIndexChanged.connect(self._sync_mode_from_csv)
         self.csv_edit = QLineEdit()
@@ -644,45 +640,54 @@ class ZoneCsvView(QWidget):
         self.scan_btn.setObjectName("primary")
         self.scan_btn.clicked.connect(self.scan)
 
-        ig.addWidget(QLabel("Video Input"), 0, 0)
-        ig.addWidget(self.video_mode, 0, 1)
-        ig.addWidget(self.video_edit, 0, 2)
-        ig.addWidget(self.video_browse, 0, 3)
-
-        ig.addWidget(QLabel("CSV Input"), 1, 0)
-        ig.addWidget(self.csv_mode, 1, 1)
-        ig.addWidget(self.csv_edit, 1, 2)
-        ig.addWidget(self.csv_browse, 1, 3)
-
-        pair_hint = QLabel(
-            "Single files are opened together regardless of filename; choose a CSV and raw ROI video "
-            "from the same analysis, with matching coordinates and frames. Folder mode pairs files "
-            "by name, ignoring suffixes such as _CSV and _ROIVIDEO."
+        for title, mode, field, browse in (
+            ("Video", self.video_mode, self.video_edit, self.video_browse),
+            ("CSV", self.csv_mode, self.csv_edit, self.csv_browse),
+        ):
+            field.setProperty("joined", "left")
+            field.setAccessibleName(title + " path")
+            field.textChanged.connect(field.setToolTip)
+            browse.setProperty("joined", "right")
+            browse.setIcon(icon("folder"))
+            browse.setText("")
+            browse.setAccessibleName("Browse for " + title)
+            browse.setToolTip(browse.accessibleName())
+            path = QHBoxLayout()
+            path.setSpacing(0)
+            path.addWidget(field, 1)
+            path.addWidget(browse)
+            ig.addWidget(mode)
+            ig.addLayout(path)
+        self.scan_btn.setToolTip(
+            "Choose a raw ROI video and CSV from the same analysis. "
+            "Folders are paired by name, ignoring _CSV and _ROIVIDEO suffixes."
         )
-        pair_hint.setWordWrap(True)
-        pair_hint.setStyleSheet("color:#8f9aa9;font-size:11px;")
-        ig.addWidget(pair_hint, 2, 0, 1, 3)
-        ig.addWidget(self.scan_btn, 2, 3)
-        root.addWidget(input_box)
+        ig.addWidget(self.scan_btn)
+        lv.addWidget(input_box)
 
-        split = QSplitter(Qt.Horizontal)
-
-        left = QWidget()
-        lv = QVBoxLayout(left)
-        lv.setContentsMargins(0,0,0,0)
-        lv.addWidget(QLabel("Matched Video / CSV"))
+        pairs = QGroupBox("Matched pairs")
+        pair_layout = QVBoxLayout(pairs)
+        pair_layout.setSpacing(8)
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._job_changed)
-        lv.addWidget(self.list, 1)
-        self.job_info = QLabel("No pairs scanned")
+        self.list.setMinimumHeight(48)
+        self.list.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
+        self.list.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        pair_layout.addWidget(self.list, 1)
+        self.job_info = QLabel("Choose a raw ROI video and its tracking CSV.")
+        self.job_info.setObjectName("muted")
         self.job_info.setWordWrap(True)
-        lv.addWidget(self.job_info)
+        self.job_info.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        pair_layout.addWidget(self.job_info)
+        lv.addWidget(pairs, 1)
         arena = QGroupBox("OFT arena")
         controls = QVBoxLayout(arena)
+        controls.setSpacing(8)
         self.arena_setup = QPushButton("Arena Setup")
         self.arena_setup.clicked.connect(self._setup_arena)
         controls.addWidget(self.arena_setup)
-        self.show_grid = QCheckBox("Show arena grid")
+        self.show_grid = Switch("Show arena grid")
         controls.addWidget(self.show_grid)
         self.grid_spacing = QDoubleSpinBox()
         self.grid_spacing.setRange(0.01, 10000)
@@ -690,20 +695,28 @@ class ZoneCsvView(QWidget):
         self.grid_spacing.setSuffix(" cm")
         spacing_label = QLabel("Cell size")
         spacing_label.setBuddy(self.grid_spacing)
-        controls.addWidget(spacing_label)
-        controls.addWidget(self.grid_spacing)
+        cell = QHBoxLayout()
+        cell.addWidget(spacing_label)
+        cell.addWidget(self.grid_spacing, 1)
+        controls.addLayout(cell)
         self.arena_info = QLabel()
         self.arena_info.setWordWrap(True)
+        self.arena_info.setObjectName("muted")
         controls.addWidget(self.arena_info)
         self.apply_center = QPushButton("Apply center zone")
         self.apply_center.clicked.connect(self._apply_center)
         controls.addWidget(self.apply_center)
         lv.addWidget(arena)
+        left = QScrollArea()
+        left.setWidgetResizable(True)
+        left.setMinimumWidth(252)
+        left.setWidget(inputs)
         split.addWidget(left)
 
         center = QWidget()
         cv = QVBoxLayout(center)
-        cv.setContentsMargins(0,0,0,0)
+        cv.setContentsMargins(16, 0, 16, 0)
+        cv.setSpacing(8)
         self.canvas = RoiVideoCanvas()
         self.canvas.set_edit_enabled(False)
         self.canvas.zonesChanged.connect(self._zones_changed)
@@ -712,42 +725,45 @@ class ZoneCsvView(QWidget):
         cv.addWidget(self.canvas, 1)
 
         nav = QHBoxLayout()
-        self.play = QPushButton("▶")
-        self.play.clicked.connect(self._toggle_play)
-        prev = QPushButton("←")
+        prev = QPushButton(icon("prev"), "")
         prev.clicked.connect(lambda: self._step(-1))
-        nxt = QPushButton("→")
+        self.play = QPushButton()
+        self._set_play_icon(False)
+        self.play.clicked.connect(self._toggle_play)
+        nxt = QPushButton(icon("next"), "")
         nxt.clicked.connect(lambda: self._step(1))
-        self.frame_label = QLabel("Frame -/-")
-        nav.addWidget(self.play)
-        nav.addWidget(prev)
-        nav.addWidget(nxt)
+        for button, title in ((prev, "Previous frame"), (nxt, "Next frame")):
+            button.setToolTip(title)
+            button.setAccessibleName(title)
+        for button in (prev, self.play, nxt):
+            button.setObjectName("compact")
+            nav.addWidget(button)
+        nav.addStretch()
+        self.frame_label = QLabel("Frame —")
         nav.addWidget(self.frame_label)
-        nav.addStretch(1)
-        cv.addLayout(nav)
-
-        self.csv_info = QLabel("CSV overlay: -")
+        self.csv_info = QLabel("Open a matched pair to review tracking.")
+        self.csv_info.setObjectName("muted")
         self.csv_info.setWordWrap(True)
-        self.csv_info.setStyleSheet(
-            "background:#151b22;color:#c9d4df;border:1px solid #303946;"
-            "border-radius:8px;padding:6px 8px;font-size:12px;"
-        )
-        cv.addWidget(self.csv_info)
+        self.csv_info.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
 
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(0, 0)
         self.slider.valueChanged.connect(self._slider_changed)
         cv.addWidget(self.slider)
+        cv.addLayout(nav)
+        cv.addWidget(self.csv_info)
         split.addWidget(center)
 
         right = QWidget()
         rv = QVBoxLayout(right)
-        rv.setContentsMargins(0,0,0,0)
+        rv.setContentsMargins(0, 0, 0, 0)
+        rv.setSpacing(16)
         zone_box = QGroupBox("Zones")
         zv = QVBoxLayout(zone_box)
+        zv.setSpacing(8)
 
         tools = QHBoxLayout()
-        self.shape = QComboBox()
+        self.shape = Dropdown()
         self.shape.addItems([
             "Rectangle","Square","Circle","Ellipse","Triangle","Polygon","Free-hand"
         ])
@@ -758,29 +774,30 @@ class ZoneCsvView(QWidget):
         clear.clicked.connect(self._clear_zones)
         tools.addWidget(self.shape, 1)
         tools.addWidget(self.new_zone)
-        tools.addWidget(clear)
+        clear.setObjectName("danger")
         zv.addLayout(tools)
 
         self.tree = ZoneLayerTree()
-        self.tree.setMaximumHeight(360)
+        self.tree.setMinimumHeight(104)
+        self.tree.setMaximumHeight(800)
+        self.tree.setColumnWidth(2, 32)
+        self.tree.setColumnWidth(3, 62)
         self.tree.itemChanged.connect(self._tree_item_changed)
         self.tree.itemClicked.connect(self._tree_item_clicked)
         self.tree.itemDoubleClicked.connect(self._tree_double)
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._tree_menu)
         self.tree.structureChanged.connect(self._tree_structure_changed)
-        zv.addWidget(self.tree)
-
-        hint = QLabel(
-            "Check/Ctrl-select Zones → right-click Group Selected. "
-            "Delete removes the selected Zone/Group. Grouped Zones share one color "
-            "and CSV writes the Group name. This page reads CSV directly; Keypoint JSON is optional."
+        self.tree.setToolTip(
+            "Select zones and right-click to group them. Grouped zones share a color and CSV label."
         )
-        hint.setWordWrap(True)
-        hint.setStyleSheet("color:#8f9aa9;font-size:11px;")
-        zv.addWidget(hint)
-        rv.addWidget(zone_box)
+        zv.addWidget(self.tree, 1)
+        zv.addWidget(clear)
+        rv.addWidget(zone_box, 1)
 
+        results = QGroupBox("Output")
+        output = QVBoxLayout(results)
+        output.setSpacing(8)
         save_layout = QPushButton("Save Zone Preview")
         save_layout.clicked.connect(self._save_current_layout)
         apply = QPushButton("Apply Zones → Current CSV")
@@ -789,21 +806,27 @@ class ZoneCsvView(QWidget):
         save_config = QPushButton("Save Configuration As…")
         save_config.setObjectName("primary")
         save_config.clicked.connect(self._save_configuration_as)
-        rv.addWidget(save_config)
-        rv.addWidget(QLabel("Save revised zones and an ROI time summary; tracking is reused."))
+        save_config.setToolTip("Save a revised layout and time summary without replacing the original CSV.")
+        output.addWidget(save_config)
         export_trace = QPushButton("Export trajectory PNG…")
         export_trace.clicked.connect(self._export_trajectory)
-        rv.addWidget(export_trace)
+        output.addWidget(export_trace)
         export_heatmap = QPushButton("Export occupancy heat map…")
         export_heatmap.clicked.connect(self._export_occupancy)
-        rv.addWidget(export_heatmap)
-        rv.addWidget(save_layout)
-        rv.addWidget(apply)
-        rv.addStretch(1)
+        output.addWidget(export_heatmap)
+        output.addWidget(save_layout)
+        output.addWidget(apply)
+        rv.addWidget(results)
+        right.setMinimumWidth(284)
         split.addWidget(right)
+        split.setStretchFactor(1, 1)
+        split.setSizes([264, 600, 300])
 
-        split.setSizes([280, 900, 390])
-        root.addWidget(split, 1)
+    def _set_play_icon(self, playing):
+        self.play.setIcon(icon("pause" if playing else "play"))
+        title = "Pause" if playing else "Play"
+        self.play.setToolTip(title)
+        self.play.setAccessibleName(title)
 
     # ---------- jobs/video ----------
     def _sync_mode_from_video(self, index):
@@ -894,6 +917,8 @@ class ZoneCsvView(QWidget):
         self.list.clear()
         for job in self.jobs:
             self.list.addItem(job.name)
+            if item := self.list.item(self.list.count() - 1):
+                item.setToolTip(job.name)
         self.list.blockSignals(False)
 
         self.job_info.setText(f"Found {len(self.jobs)} matched pair(s).")
@@ -952,6 +977,7 @@ class ZoneCsvView(QWidget):
             f"Video: {job.video_path.name}\nCSV: {job.csv_path.name}\n"
             f"Zones: {len(zones)} ({zone_source})\nPose columns: {kp}"
         )
+        self.job_info.setToolTip(self.job_info.text())
 
     def _load_arena(self):
         if self.current_frame_bgr is None:
@@ -978,7 +1004,7 @@ class ZoneCsvView(QWidget):
             return
         self.new_zone.setChecked(False)
         self.timer.stop()
-        self.play.setText("▶")
+        self._set_play_icon(False)
         dialog = ArenaDialog(self, str(job.video_path), self.calibration.data if self.calibration else None,
                              fixed_video=True)
         if dialog.exec_():
@@ -1041,7 +1067,8 @@ class ZoneCsvView(QWidget):
         self.slider.blockSignals(True); self.slider.setRange(0, max(0, self.frame_count - 1)); self.slider.setValue(0); self.slider.blockSignals(False)
 
     def _close_video(self):
-        self.timer.stop(); self.play.setText("▶")
+        self.timer.stop()
+        self._set_play_icon(False)
         self.current_frame_bgr = None
         self.canvas.frame_bgr = None
         self.calibration = None
@@ -1110,19 +1137,27 @@ class ZoneCsvView(QWidget):
         self.slider.blockSignals(True); self.slider.setValue(idx); self.slider.blockSignals(False)
 
     def _slider_changed(self, value):
-        self.timer.stop(); self.play.setText("▶"); self._show_frame(value)
+        self.timer.stop()
+        self._set_play_icon(False)
+        self._show_frame(value)
 
     def _step(self, delta):
-        self.timer.stop(); self.play.setText("▶"); self._show_frame(self.current_frame + int(delta))
+        self._slider_changed(self.current_frame + int(delta))
 
     def _toggle_play(self):
-        if self.cap is None: return
-        if self.timer.isActive(): self.timer.stop(); self.play.setText("▶")
-        else: self.timer.start(max(1, int(round(1000 / max(self.fps, 1.0))))); self.play.setText("⏸")
+        if self.cap is None:
+            return
+        if self.timer.isActive():
+            self.timer.stop()
+        else:
+            self.timer.start(max(1, round(1000 / max(self.fps, 1.0))))
+        self._set_play_icon(self.timer.isActive())
 
     def _advance(self):
         if self.current_frame + 1 >= self.frame_count:
-            self.timer.stop(); self.play.setText("▶"); return
+            self.timer.stop()
+            self._set_play_icon(False)
+            return
         self._show_frame(self.current_frame + 1)
 
     # ---------- Zone create/edit ----------
@@ -1185,10 +1220,9 @@ class ZoneCsvView(QWidget):
             "QPushButton{"
             f"background:rgb({r},{g},{b});"
             "border:1px solid rgba(255,255,255,175);"
-            "border-radius:5px;padding:0px;margin:0px;min-width:0px;"
+            "border-radius:5px;padding:0px;margin:0px;min-width:0px;min-height:0px;"
             "}"
             "QPushButton:hover{border:2px solid #ffffff;}"
-            "QPushButton:pressed{border:2px solid #9fd0ff;}"
         )
         swatch.clicked.connect(callback)
         lay.addWidget(swatch, 0, Qt.AlignCenter)
@@ -1279,12 +1313,7 @@ class ZoneCsvView(QWidget):
 
     def _row_bg(self, rgb, mix=.20):
         r, g, b = [int(max(0, min(255, c))) for c in rgb]
-        base = (24, 30, 37)
-        return QColor(
-            int(base[0]*(1-mix)+r*mix),
-            int(base[1]*(1-mix)+g*mix),
-            int(base[2]*(1-mix)+b*mix),
-        )
+        return QColor(r, g, b, round(255 * mix))
 
     def _group_bg(self, gid):
         return self._row_bg(self._group_rgb(gid))
@@ -1335,8 +1364,6 @@ class ZoneCsvView(QWidget):
                             else Qt.Unchecked,
                         )
                         g.setText(1, "  " + (z.group_name or "Group"))
-                        g.setForeground(0, QBrush(QColor("#f2f5f8")))
-                        g.setForeground(1, QBrush(QColor("#ffffff")))
                         font = g.font(1)
                         font.setBold(True)
                         g.setFont(1, font)
@@ -1356,17 +1383,8 @@ class ZoneCsvView(QWidget):
                         self.tree.setItemWidget(g, 2, swatch_host)
 
                         edit = QPushButton("Edit")
-                        edit.setMinimumWidth(74)
-                        edit.setFixedHeight(32)
+                        edit.setObjectName("compact")
                         edit.setToolTip("Rename Group")
-                        edit.setStyleSheet(
-                            "QPushButton{"
-                            "background:#252f3b;color:#f4f7fb;"
-                            "border:1px solid #4b5a6d;border-radius:8px;"
-                            "padding:4px 12px;min-width:0px;font-size:13px;font-weight:600;"
-                            "}"
-                            "QPushButton:hover{background:#303d4c;border-color:#6e8cb1;}"
-                        )
                         edit.clicked.connect(
                             lambda _=False, gid=str(z.group_id): self._rename_group(gid)
                         )
@@ -1390,8 +1408,6 @@ class ZoneCsvView(QWidget):
                     Qt.Checked if z.zone_id in self.selected_ids else Qt.Unchecked,
                 )
                 item.setText(1, "  " + z.label)
-                item.setForeground(0, QBrush(QColor("#f2f5f8")))
-                item.setForeground(1, QBrush(QColor("#f2f5f8")))
 
                 rgb = self._group_rgb(z.group_id) if z.group_id else tuple(z.color)
                 row_bg = QBrush(
@@ -1408,16 +1424,7 @@ class ZoneCsvView(QWidget):
                 self.tree.setItemWidget(item, 2, swatch_host)
 
                 edit = QPushButton("Edit")
-                edit.setMinimumWidth(74)
-                edit.setFixedHeight(32)
-                edit.setStyleSheet(
-                    "QPushButton{"
-                    "background:#252f3b;color:#f4f7fb;"
-                    "border:1px solid #4b5a6d;border-radius:8px;"
-                    "padding:4px 12px;min-width:0px;font-size:13px;font-weight:600;"
-                    "}"
-                    "QPushButton:hover{background:#303d4c;border-color:#6e8cb1;}"
-                )
+                edit.setObjectName("compact")
                 edit.clicked.connect(
                     lambda _=False, zid=str(z.zone_id): self._edit_zone(zid)
                 )
@@ -1503,13 +1510,10 @@ class ZoneCsvView(QWidget):
 
     def _prompt_name(self, title, label, current):
         dlg = QDialog(self); dlg.setWindowTitle(title); dlg.setMinimumWidth(460)
-        dlg.setStyleSheet("""
-            QDialog { background:#171c23; color:#f2f5f8; }
-            QLabel { color:#f2f5f8; }
-            QLineEdit { background:#222a34; color:#ffffff; border:1px solid #536278; border-radius:8px; padding:8px 10px; font-size:14px; }
-        """)
         root = QVBoxLayout(dlg); root.addWidget(QLabel(label))
-        edit = QLineEdit(str(current or "")); edit.selectAll(); edit.setMinimumHeight(38); root.addWidget(edit)
+        edit = QLineEdit(str(current or ""))
+        edit.selectAll()
+        root.addWidget(edit)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(dlg.accept); buttons.rejected.connect(dlg.reject); root.addWidget(buttons)
         edit.setFocus()
