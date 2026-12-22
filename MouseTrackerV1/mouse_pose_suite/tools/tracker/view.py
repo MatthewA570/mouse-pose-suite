@@ -118,7 +118,17 @@ class TrackerView(LegacyMainWindow):
             pick.setMinimumWidth(112)
             row.addWidget(pick)
             layout.addLayout(row)
-        layout.addWidget(button("Use Webcam", self.open_webcam, role=""))
+        self.btn_webcam = QPushButton("Use Webcam")
+        self.btn_webcam.setEnabled(False)
+        self.btn_webcam.setToolTip("Not functional")
+        webcam_note = QLabel("Not functional")
+        webcam_note.setObjectName("subtext")
+        webcam_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        webcam_group = QVBoxLayout()
+        webcam_group.setSpacing(2)
+        webcam_group.addWidget(self.btn_webcam)
+        webcam_group.addWidget(webcam_note)
+        layout.addLayout(webcam_group)
         return box
 
     def build_analysis_box(self):

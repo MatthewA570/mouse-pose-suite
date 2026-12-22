@@ -48,10 +48,11 @@ def test_physical_grid(corners):
 
 
 def test_tracker_grid_display_and_source_changes(tmp_path, monkeypatch):
-    from PyQt5.QtWidgets import QApplication, QFileDialog
     from PyQt5.QtGui import QColor
-    from mouse_pose_suite.tools.tracker.view import TrackerView
+    from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton
+
     from mouse_pose_suite.common import arena_dialog
+    from mouse_pose_suite.tools.tracker.view import TrackerView
     app = QApplication.instance() or QApplication([])
     video = tmp_path/'grid.avi'
     writer = cv2.VideoWriter(str(video),cv2.VideoWriter_fourcc(*'MJPG'),10,(200,150))
@@ -132,6 +133,27 @@ def test_tracker_grid_display_and_source_changes(tmp_path, monkeypatch):
         assert not view.show_arena_grid.isEnabled()
         assert not len(view.preview.arena_grid_segments)
         view.setup_arena()
+        webcam_buttons = [b for b in view.findChildren(QPushButton) if b.text() == 'Use Webcam']
+        assert len(webcam_buttons) == 1
+        assert not webcam_buttons[0].isEnabled()
+        assert any(
+            lbl.text() == 'Not functional' and lbl.objectName() == 'subtext'
+            for lbl in view.findChildren(QLabel)
+        )
+        webcam_buttons[0].click()
+        assert view.source_mode == 'video'
+
+        from mouse_pose_suite.tools.tracker.legacy import MainWindow as LegacyMainWindow
+        legacy_box = LegacyMainWindow.build_file_box(view)
+        legacy_buttons = [b for b in legacy_box.findChildren(QPushButton) if b.text() == 'Use Webcam']
+        assert len(legacy_buttons) == 1
+        assert not legacy_buttons[0].isEnabled()
+        assert any(
+            lbl.text() == 'Not functional' and lbl.objectName() == 'subtext'
+            for lbl in legacy_box.findChildren(QLabel)
+        )
+        legacy_box.deleteLater()
+
         webcam = cv2.VideoCapture(str(video))
         monkeypatch.setattr(cv2, 'VideoCapture', lambda _: webcam)
         view.open_webcam()

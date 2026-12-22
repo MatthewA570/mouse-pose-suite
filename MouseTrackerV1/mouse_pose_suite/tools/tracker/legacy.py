@@ -2210,7 +2210,29 @@ class MainWindow(QWidget):
         rl.addWidget(self.build_log_box(),1);scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setFrameShape(QFrame.NoFrame);scroll.setWidget(right);splitter.addWidget(left);splitter.addWidget(scroll);splitter.setSizes([1180,460]);self.progress=QProgressBar();self.progress.setValue(0);root.addWidget(self.progress)
 
     def build_file_box(self):
-        b=QGroupBox("Source");l=QGridLayout(b);self.model_edit=QLineEdit();self.video_edit=QLineEdit();bm=QPushButton("Load Model");bm.clicked.connect(self.open_model);bv=QPushButton("Open Video");bv.clicked.connect(self.open_video);bw=QPushButton("Use Webcam");bw.clicked.connect(self.open_webcam);l.addWidget(QLabel("Model"),0,0);l.addWidget(self.model_edit,0,1);l.addWidget(bm,0,2);l.addWidget(self.video_edit,1,0,1,3);l.addWidget(bv,2,0,1,2);l.addWidget(bw,2,2);l.setColumnStretch(1,1);return b
+        box = QGroupBox("Source")
+        grid = QGridLayout(box)
+        self.model_edit = QLineEdit()
+        self.video_edit = QLineEdit()
+        model_btn = QPushButton("Load Model")
+        model_btn.clicked.connect(self.open_model)
+        video_btn = QPushButton("Open Video")
+        video_btn.clicked.connect(self.open_video)
+        webcam_btn = QPushButton("Use Webcam")
+        webcam_btn.setEnabled(False)
+        webcam_btn.setToolTip("Not functional")
+        webcam_note = QLabel("Not functional")
+        webcam_note.setObjectName("subtext")
+        webcam_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        grid.addWidget(QLabel("Model"), 0, 0)
+        grid.addWidget(self.model_edit, 0, 1)
+        grid.addWidget(model_btn, 0, 2)
+        grid.addWidget(self.video_edit, 1, 0, 1, 3)
+        grid.addWidget(video_btn, 2, 0, 1, 2)
+        grid.addWidget(webcam_btn, 2, 2)
+        grid.addWidget(webcam_note, 3, 2)
+        grid.setColumnStretch(1, 1)
+        return box
     def build_analysis_box(self):
         b=QGroupBox("Analysis Settings");l=QVBoxLayout(b)
         self.imgsz_combo=QComboBox();self.imgsz_combo.addItem("1280 (OFT recommended)",1280);self.imgsz_combo.addItem("640 (faster)",640)

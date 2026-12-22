@@ -83,6 +83,7 @@ QLabel#currentTime {{ color:{c.link}; font-weight:600; }}
 QLabel#pinText {{ font-size:12px; color:{c.link}; }}
 QLabel#mainTitle {{ font-size:20px; font-weight:600; }}
 QLabel#muted, QLabel#subtitle {{ color:{c.secondary}; font-size:12px; }}
+QLabel#subtext {{ color:{c.muted}; font-size:9px; }}
 QLabel#section {{ color:{c.secondary}; font-size:11px; font-weight:600; letter-spacing:1px; }}
 QLabel#brand {{ font-size:14px; font-weight:700; }}
 QLabel#navSection {{
