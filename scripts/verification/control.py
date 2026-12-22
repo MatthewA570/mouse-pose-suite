@@ -78,9 +78,7 @@ def drive(args, out, report):
         require(window.grab().save(str(out / f"{name}.png")), f"Cannot save {name}.png")
 
     def select_tab(tool):
-        button = next(
-            b for b in window.tabs.findChildren(QPushButton) if b.text().endswith("  " + tool.title)
-        )
+        button = next(b for b in window.tabs.findChildren(QPushButton) if b.text() == tool.title)
         click(button)
         page = window.stack.currentWidget()
         if page is None or type(page).__name__ != tool.class_name:
@@ -176,8 +174,9 @@ def drive(args, out, report):
         if not isinstance(tracker, TrackerView):
             raise RuntimeError(window.status.text())
         buttons = {b.text(): b for b in tracker.findChildren(QPushButton)}
-        for label in ("Load Model", "Open Video", "Start Analysis", "Start Export"):
+        for label in ("Load Model", "Open Video", "Start Analysis", "Export"):
             require(label in buttons and buttons[label].isVisible(), f"Missing {label}")
+        require("Start Export" in buttons, "Missing Start Export")
         report["ready"] = window.windowTitle()
         if args.command == "doctor":
             return
@@ -238,13 +237,14 @@ def drive(args, out, report):
         if fixture:
             require(tracker.state.records[-1].center_x == 272, "Incorrect live marker position")
         capture("playback")
+        if not tracker.btn_export_all.isVisible():
+            click(tracker.show_export)
         for box in (tracker.chk_export_raw, tracker.chk_export_annotated, tracker.chk_export_csv):
             if not box.isChecked():
                 click(box)
-        sidebar = tracker.findChild(QScrollArea)
-        if sidebar is None:
-            raise RuntimeError("Missing Tracker sidebar")
-        sidebar.ensureWidgetVisible(tracker.btn_export_all)
+        export_page = tracker.pages.currentWidget()
+        if isinstance(export_page, QScrollArea):
+            export_page.ensureWidgetVisible(tracker.btn_export_all)
         capture("before-export")
         with patch.object(QFileDialog, "getExistingDirectory", return_value=str(out)):
             click(buttons["Start Export"])
