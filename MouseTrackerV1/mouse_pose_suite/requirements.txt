@@ -5,3 +5,5 @@ ultralytics>=8.4.123
 torch>=2.6
 matplotlib
 PyYAML
+filelock>=4.7.0
+Pillow>=13.0.0

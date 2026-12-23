@@ -3,7 +3,7 @@ testpaths = ["MouseTrackerV1/tests"]
 pythonpath = ["MouseTrackerV1"]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 100
 src = ["MouseTrackerV1", "scripts/verification"]
 
@@ -15,6 +15,8 @@ select = [
 ]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
+"PIL.ImageMath".msg = "Avoid ImageMath until Pillow 13.1.0 or newer is required (CVE-2026-137940)."
+"PIL._imagingmath".msg = "Avoid the affected ImageMath extension (CVE-2026-137940)."
 "ultralytics.YOLO".msg = "Use mouse_pose_suite.common.torch_compat.load_model."
 "ultralytics.models".msg = "Load models through mouse_pose_suite.common.torch_compat."
 "torch.load".msg = "Use mouse_pose_suite.common.torch_compat.load_model."
@@ -25,7 +27,7 @@ select = [
 "MouseTrackerV1/mouse_pose_suite/common/torch_compat.py" = ["TID251"]
 
 [tool.pyright]
-pythonVersion = "3.10"
+pythonVersion = "3.11"
 typeCheckingMode = "basic"
 extraPaths = ["MouseTrackerV1", "scripts/verification"]
 include = ["MouseTrackerV1", "scripts"]

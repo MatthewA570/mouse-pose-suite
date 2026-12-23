@@ -231,3 +231,9 @@ def test_health_reports_new_complexity_size_and_duplicate_bodies(repo):
     assert "demo.py:one complexity" in result
     assert "demo.py lines" in result
     assert "Duplicate body" in result
+
+
+@pytest.mark.parametrize("source", ["from PIL import ImageMath as math", "import PIL._imagingmath"])
+def test_reject_affected_pillow_api(repo, source):
+    (repo / "image_ops.py").write_text(source + "\n")
+    assert "TID251" in run(*CHECK, "--quick", expect=1)

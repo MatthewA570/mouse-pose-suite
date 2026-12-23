@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "MouseTrackerV1"))
 
 
 def drive(args, out, report):
+    startup = time.perf_counter()
     import cv2
     from PyQt5.QtCore import QT_VERSION_STR, QEventLoop, QTimer
     from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox, QPushButton, QScrollArea
@@ -75,7 +76,7 @@ def drive(args, out, report):
         while not condition():
             check_errors()
             require(time.monotonic() < deadline, f"Timeout waiting for {label}")
-            QTimer.singleShot(20, events.quit)
+            QTimer.singleShot(1 if args.profile else 20, events.quit)
             events.exec_()
         check_errors()
 
@@ -156,8 +157,10 @@ def drive(args, out, report):
             click(page.p_model.btn)
         with patch.object(QFileDialog, "getExistingDirectory", return_value=str(folder)):
             click(page.p_out.btn)
+        started = time.perf_counter()
         click(page.p_start)
         wait_for(lambda: page.worker is None, "Batch Predict worker shutdown")
+        report["processing_s"] = time.perf_counter() - started
         capture("completed")
         require(page.edit_zones.isEnabled(), page.p_status.text())
         results = check_batch(folder, fixture)
@@ -200,6 +203,7 @@ def drive(args, out, report):
             require(label in buttons and buttons[label].isVisible(), f"Missing {label}")
         require("Start Export" in buttons, "Missing Start Export")
         report["ready"] = window.windowTitle()
+        report["startup_s"] = time.perf_counter() - startup
         if args.command == "doctor":
             return
         if args.command == "batch":
@@ -269,16 +273,34 @@ def drive(args, out, report):
         if isinstance(export_page, QScrollArea):
             export_page.ensureWidgetVisible(tracker.btn_export_all)
         capture("before-export")
-        with patch.object(QFileDialog, "getExistingDirectory", return_value=str(out)):
-            click(buttons["Start Export"])
-        wait_for(lambda: tracker.edit_zones.isEnabled(), "CSV and video export")
+
+        def export(folder):
+            with patch.object(QFileDialog, "getExistingDirectory", return_value=str(folder)):
+                started = time.perf_counter()
+                click(buttons["Start Export"])
+            wait_for(lambda: tracker.edit_zones.isEnabled(), "CSV and video export")
+            elapsed = time.perf_counter() - started
+            csv_path = folder / f"{video.stem}_CSV.csv"
+            raw = folder / f"{video.stem}_ROIVIDEO.mp4"
+            annotated = folder / f"{video.stem}_ANNOTATIONVIDEO.mp4"
+            report["results"] = check_csv(csv_path, count, fps, fixture)
+            size = (tracker.frame_w // 2 * 2, tracker.frame_h // 2 * 2)
+            check_video(raw, annotated, count, fps, size, markers=not args.video)
+            return raw, csv_path, elapsed
+
+        if args.profile:
+            import psutil
+
+            process = psutil.Process()
+            with tempfile.TemporaryDirectory() as warmup:
+                export(Path(warmup))
+            initial = process.memory_info().rss
+            for _ in range(3):
+                with tempfile.TemporaryDirectory() as repeat:
+                    export(Path(repeat))
+            report["rss_growth_pct"] = 100 * (process.memory_info().rss / initial - 1)
+        raw, csv_path, report["export_s"] = export(out)
         capture("export")
-        csv_path = out / f"{video.stem}_CSV.csv"
-        raw = out / f"{video.stem}_ROIVIDEO.mp4"
-        annotated = out / f"{video.stem}_ANNOTATIONVIDEO.mp4"
-        report["results"] = check_csv(csv_path, count, fps, fixture)
-        size = (tracker.frame_w // 2 * 2, tracker.frame_h // 2 * 2)
-        check_video(raw, annotated, count, fps, size, markers=not args.video)
         click(tracker.edit_zones)
         zones = window.stack.currentWidget()
         if not isinstance(zones, ZoneCsvView):
@@ -333,7 +355,14 @@ def main():
         help="Parent of a new private evidence directory",
     )
     parser.add_argument("--timeout", type=int, default=120, help="Seconds per worker step")
+    parser.add_argument(
+        "--profile",
+        action="store_true",
+        help="Measure RSS across repeated verified exports in offline all",
+    )
     args = parser.parse_args()
+    if args.profile and (args.command != "all" or args.model):
+        parser.error("--profile requires offline all")
     if args.video and not args.model:
         parser.error("--video requires --model")
     if args.video and args.command == "batch":
