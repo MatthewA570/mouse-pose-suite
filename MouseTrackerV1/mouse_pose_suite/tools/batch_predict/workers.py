@@ -20,6 +20,8 @@ from PyQt5.QtCore import QThread, pyqtSignal
 # under a temporary package name by run_tracker.py.
 from multi_gpu_worker import gpu_process_main
 
+from ...common.video import frame_rate
+
 VIDEO_EXTS = {".mp4", ".avi", ".mov", ".mkv", ".m4v", ".wmv", ".mpg", ".mpeg", ".webm"}
 MOUSE_SKELETON = [(0,1),(0,2),(1,3),(2,3),(3,4),(3,5),(4,5),(4,6),(5,6),(6,7),(7,8)]
 KPT_COLORS = [(0,255,255),(255,0,255),(0,255,0),(255,255,0),(0,128,255),(255,0,0),(0,0,255),(255,255,255),(180,180,180)]
@@ -48,7 +50,7 @@ def video_info(path):
         return (
             int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0),
             int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0),
-            float(cap.get(cv2.CAP_PROP_FPS) or 30.0) or 30.0,
+            frame_rate(cap, path),
             int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0),
         )
     finally:
