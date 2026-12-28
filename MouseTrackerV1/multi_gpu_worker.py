@@ -33,7 +33,9 @@ from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 from mouse_pose_suite.common.arena import ArenaCrop, Calibration, Measurements, write_summary
+from mouse_pose_suite.common.labels import require_supported_keypoints
 from mouse_pose_suite.common.pose_csv import KPT_CSV_HEADER, keypoint_csv_values
+from mouse_pose_suite.common.video import frame_rate
 
 
 DEFAULT_IMGSZ = 1280
@@ -166,8 +168,7 @@ def _extract_single(result, arena=None, crop=None):
     xy = keypoints.xy.detach().cpu().numpy()
     if crop is not None:
         xy = crop.to_source(xy)
-    if arena is not None and xy.shape[1] not in (7, 9):
-        raise ValueError('Arena analysis requires a mouse pose model with 7 or 9 keypoints in the suite order.')
+    require_supported_keypoints(xy.shape[1])
     conf = (
         keypoints.conf.detach().cpu().numpy()
         if getattr(keypoints, "conf", None) is not None
@@ -594,9 +595,11 @@ def _process_video(
         raise RuntimeError(f"Cannot open video: {video_path}")
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
-    fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0) or 30.0
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    cap.release()
+    try:
+        fps = frame_rate(cap, video_path)
+    finally:
+        cap.release()
 
     if w <= 0 or h <= 0:
         raise RuntimeError(f"Invalid video dimensions: {video_path}")

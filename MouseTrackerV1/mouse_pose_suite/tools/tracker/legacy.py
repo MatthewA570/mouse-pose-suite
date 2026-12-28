@@ -28,6 +28,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, List, Tuple
 
+from ...common.labels import model_keypoint_count, require_supported_keypoints
+from ...common.video import frame_rate, open_video_writer
+
 for k in [
     "QT_QPA_PLATFORM_PLUGIN_PATH",
     "QT_PLUGIN_PATH",
@@ -684,6 +687,7 @@ def extract_single_mouse_from_result(result, det_conf: float, kpt_conf: float):
     if result is None or result.keypoints is None or result.keypoints.xy is None or len(result.keypoints.xy) == 0:
         return None, None, 0.0
     xy = result.keypoints.xy.cpu().numpy()
+    require_supported_keypoints(xy.shape[1])
     conf = result.keypoints.conf.cpu().numpy() if result.keypoints.conf is not None else None
     if result.boxes is not None and result.boxes.conf is not None and len(result.boxes.conf) == len(xy):
         box_conf = result.boxes.conf.cpu().numpy()
@@ -746,15 +750,17 @@ def smooth_point(prev, cur, alpha=0.75):
 
 
 def draw_pose(frame, kxy, kcf, kpt_conf, show_points, show_skeleton, show_labels):
-    ok = visible_mask(kcf, kpt_conf, len(LABELS))
+    count = min(len(LABELS), len(kxy))
+    ok = visible_mask(kcf, kpt_conf, count)
     if show_skeleton:
         for a, b in SKELETON:
             ia, ib = NAME_TO_IDX[a], NAME_TO_IDX[b]
-            if not ok[ia] or not ok[ib]: continue
+            if max(ia, ib) >= count or not ok[ia] or not ok[ib]:
+                continue
             xa, ya = kxy[ia]; xb, yb = kxy[ib]
             cv2.line(frame, (int(round(xa)), int(round(ya))), (int(round(xb)), int(round(yb))), (0, 90, 255), 2, cv2.LINE_AA)
     if show_points:
-        for i, label in enumerate(LABELS):
+        for i, label in enumerate(LABELS[:count]):
             if not ok[i]: continue
             x, y = kxy[i]; c = POINT_COLORS[i]
             cv2.circle(frame, (int(round(x)), int(round(y))), 4, c, -1, cv2.LINE_AA)
@@ -2037,7 +2043,12 @@ class BatchExportWorker(QThread):
     def _run_export(self):
         p=self.params;cap=cv2.VideoCapture(p["video_path"])
         if not cap.isOpened():raise RuntimeError("Unable to open the video.")
-        fps=float(cap.get(cv2.CAP_PROP_FPS) or 30.0);fps=fps if fps>0 else 30.0;total_frames=int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        try:
+            fps = frame_rate(cap, p["video_path"])
+        except ValueError:
+            safe_release(cap)
+            raise
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         start=clamp(int(p["start_frame"]),0,max(0,total_frames-1));end=clamp(int(p["end_frame"]),0,max(0,total_frames-1))
         if end<start:start,end=end,start
         roi=p.get("confirmed_roi")
@@ -2048,10 +2059,18 @@ class BatchExportWorker(QThread):
         export_raw,export_ann,export_csv=bool(p["export_raw"]),bool(p["export_annotated"]),bool(p["export_csv"]);need_model=export_ann or export_csv
         model=YOLO(p["model_path"]) if need_model else None
         raw_writer=ann_writer=None;rows=[];state=SingleMouseTrackerState();zones=list(p.get("zones",[]) or []);standing=dict(p.get("standing_settings",{}) or {});outputs=[]
-        if export_raw:
-            os.makedirs(os.path.dirname(p["raw_output_path"]) or ".",exist_ok=True);raw_writer=cv2.VideoWriter(p["raw_output_path"],cv2.VideoWriter_fourcc(*"mp4v"),fps,(ow,oh));outputs.append(p["raw_output_path"])
-        if export_ann:
-            os.makedirs(os.path.dirname(p["annotated_output_path"]) or ".",exist_ok=True);ann_writer=cv2.VideoWriter(p["annotated_output_path"],cv2.VideoWriter_fourcc(*"mp4v"),fps,(ow,oh));outputs.append(p["annotated_output_path"])
+        try:
+            if export_raw:
+                raw_writer = open_video_writer(p["raw_output_path"], fps, (ow, oh))
+                outputs.append(p["raw_output_path"])
+            if export_ann:
+                ann_writer = open_video_writer(p["annotated_output_path"], fps, (ow, oh))
+                outputs.append(p["annotated_output_path"])
+        except Exception:
+            if raw_writer is not None:
+                raw_writer.release()
+            safe_release(cap)
+            raise
         if export_csv:outputs.append(p["csv_output_path"])
         from ..zone_csv.view import encode_zone_layout
         zone_layout = encode_zone_layout(zones)
@@ -3697,7 +3716,12 @@ class MainWindow(QWidget):
         path,_=QFileDialog.getOpenFileName(self,"Select Model","","Model (*.pt *.onnx);;All Files (*.*)")
         if not path:return
         try:
-            self.stop_live_worker();self.model=YOLO(path)
+            self.stop_live_worker()
+            model = YOLO(path)
+            declared = model_keypoint_count(model)
+            if declared is not None:
+                require_supported_keypoints(declared)
+            self.model = model
             try:self.model.fuse()
             except Exception:pass
             self.model_path=path;self.model_edit.setText(path);self.log(f"Model loaded: {path}")
@@ -3705,16 +3729,24 @@ class MainWindow(QWidget):
     def open_video(self):
         path,_=QFileDialog.getOpenFileName(self,"Select Video","","Videos (*.mp4 *.mov *.avi *.mkv *.webm);;All Files (*.*)")
         if not path:return
-        safe_release(self.cap);self.pause_playback_only();self.invalidate_live_jobs();cap=cv2.VideoCapture(path)
+        cap = cv2.VideoCapture(path)
         if not cap.isOpened():self.show_error("Unable to open the video.");return
+        try:
+            fps = frame_rate(cap, path)
+        except ValueError as exc:
+            safe_release(cap)
+            self.show_error(str(exc))
+            return
+        self.pause_playback_only()
+        self.invalidate_live_jobs()
+        safe_release(self.cap)
         self.reset_source_calibration()
         self.cap=cap
         self.source_mode="video"
         self.source_name=path
         self.video_path=path
         self.video_edit.setText(path)
-        fps=cap.get(cv2.CAP_PROP_FPS)
-        self.fps=float(fps) if fps and fps>0 else 30.
+        self.fps = fps
         self.frame_w=int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         self.frame_h=int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         self.total_frames=int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)

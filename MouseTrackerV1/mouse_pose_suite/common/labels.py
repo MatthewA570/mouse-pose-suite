@@ -46,6 +46,20 @@ def detect_schema_from_records(records: Sequence) -> KeypointSchema:
             if len(k) in SCHEMAS: return SCHEMAS[len(k)]
     return DEFAULT_SCHEMA
 
+
+def model_keypoint_count(model) -> Optional[int]:
+    shape = getattr(getattr(model, "model", None), "kpt_shape", None)
+    return int(shape[0]) if shape else None
+
+
+def require_supported_keypoints(count: int) -> None:
+    if count not in SCHEMAS:
+        raise ValueError(
+            f"This model predicts {count} keypoints. Mouse Pose Suite needs a mouse pose model "
+            "with 7 or 9 keypoints in the suite order."
+        )
+
+
 def schema_choice_label(schema): return schema.name
 def rgb_to_bgr(rgb): r,g,b=rgb; return int(b),int(g),int(r)
 def schema_colors_bgr(schema): return [rgb_to_bgr(c) for c in schema.colors]

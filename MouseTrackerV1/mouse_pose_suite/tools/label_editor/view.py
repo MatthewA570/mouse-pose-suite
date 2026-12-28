@@ -62,9 +62,12 @@ class LabelEditorView(QWidget):
         self.box_corner = None
         self.drawing_box = False
         self.original_coords: Dict[tuple, dict] = {}
-        self.dirty = False
+        self.unsaved: Dict[Path, ProjectItem] = {}
         self.undo = QUndoStack(self)
-        self.autosave = QTimer(self); self.autosave.setSingleShot(True); self.autosave.setInterval(800); self.autosave.timeout.connect(self.save_current)
+        self.autosave = QTimer(self)
+        self.autosave.setSingleShot(True)
+        self.autosave.setInterval(800)
+        self.autosave.timeout.connect(self.save_pending)
         self._shortcuts = []
         self._build_ui(); self._setup_shortcuts()
 
@@ -164,6 +167,11 @@ class LabelEditorView(QWidget):
             path=QFileDialog.getExistingDirectory(self,"Open Mouse Pose Project", self.ctx.recent.get("label_project", "") or "")
         if not path: return
         try:
+            self.save_pending()
+            if self.unsaved:
+                raise RuntimeError(
+                    "Annotation edits could not be saved. Resolve the save error before opening another project."
+                )
             project=LabelProject(path)
             if not project.items: raise RuntimeError("No items/<id>/{frames,annotations.json} were found.")
             self.project = project
@@ -219,7 +227,8 @@ class LabelEditorView(QWidget):
                 entry.setIcon(icon("quality"))
         self.kpt_list.blockSignals(False); self.selected_kpt=max(0,min(self.selected_kpt,max(0,len(labels)-1))); self.kpt_list.setCurrentRow(self.selected_kpt if labels else -1)
         self._refresh_canvas()
-        self.info.setText(("Modified · " if self.dirty else "") + img_path.name)
+        modified = item.annotations_path in self.unsaved
+        self.info.setText(("Modified · " if modified else "") + img_path.name)
         self.info.setToolTip(str(img_path))
 
     def _points_dict(self,rec):
@@ -256,11 +265,21 @@ class LabelEditorView(QWidget):
         self.undo.push(CoordsSnapshotCommand(rec,before,after,self._after_edit,text))
     def _after_edit(self):
         self.current_record()["reviewed"] = False
-        self.dirty=True; self.autosave.start(); self._load_frame()
+        self._mark_unsaved()
+        self._load_frame()
+
+    def _mark_unsaved(self):
+        item = self.current_item()
+        if item is not None:
+            self.unsaved[item.annotations_path] = item
+            self.autosave.start()
+
     def _review_changed(self, value):
         rec = self.current_record()
         if rec is not None:
-            rec["reviewed"] = bool(value); self.dirty=True; self.autosave.start()
+            rec["reviewed"] = bool(value)
+            self._mark_unsaved()
+
     def _observation_changed(self, value):
         rec = self.current_record()
         if rec is not None:
@@ -336,10 +355,24 @@ class LabelEditorView(QWidget):
 
     # -------- save/handoff --------
     def save_current(self):
-        item=self.current_item()
-        if not item:return
-        try:item.save(); self.dirty=False; self.ctx.log_line(f"Saved {item.annotations_path}","ok")
-        except Exception as e:self.ctx.log_line(str(e),"error")
+        item = self.current_item()
+        if item is not None:
+            self._save_items([item])
+
+    def save_pending(self):
+        self.autosave.stop()
+        self._save_items(list(self.unsaved.values()))
+
+    def _save_items(self, items):
+        for item in items:
+            try:
+                item.save()
+            except Exception as e:
+                self.ctx.log_line(str(e), "error")
+                continue
+            self.unsaved.pop(item.annotations_path, None)
+            self.ctx.log_line(f"Saved {item.annotations_path}", "ok")
+
     def save_all(self) -> bool:
         if not self.project:
             return False
@@ -350,7 +383,7 @@ class LabelEditorView(QWidget):
             self.ctx.log_line(str(exc), "error")
             return False
         self.autosave.stop()
-        self.dirty = False
+        self.unsaved.clear()
         self.ctx.log_line("Label Editor: all annotations saved.", "ok")
         return True
 
@@ -392,4 +425,4 @@ class LabelEditorView(QWidget):
         for i in range(1,10): add(str(i),lambda i=i:self.kpt_list.setCurrentRow(i-1))
     def shortcuts_help(self): return LABEL_EDITOR_SHORTCUTS
     def cleanup(self):
-        if self.autosave.isActive(): self.autosave.stop(); self.save_current()
+        self.save_pending()
