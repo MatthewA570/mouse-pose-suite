@@ -4,7 +4,7 @@ Mouse Pose Suite is a desktop app for analyzing video of a single mouse. It uses
 
 ## Quick start
 
-You'll need Python 3.10, a video of a single mouse, and a YOLO pose model with the nine mouse landmarks Tracker expects. Download `best.pt` from the [v0.3.0 release](https://github.com/MatthewA570/mouse-pose-suite/releases/tag/v0.3.0) or bring your own compatible model. The [model record](docs/model/README.md) documents the released checkpoint and its evaluation.
+You'll need Python 3.12, a video of a single mouse, and a YOLO pose model that predicts the suite's seven or nine mouse landmarks. Download `best.pt` from the [v0.4.0 release](https://github.com/MatthewA570/mouse-pose-suite/releases/tag/v0.4.0) or bring your own compatible model. The [model record](docs/model/README.md) documents the released checkpoint and its evaluation.
 
 ### Install and launch
 
@@ -18,23 +18,25 @@ cd mouse-pose-suite
 Create and activate a virtual environment on macOS or Linux.
 
 ```sh
-python3.10 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
 ```
 
 On Windows, use PowerShell.
 
 ```powershell
-py -3.10 -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
 From the repository root, install the dependencies and launch the app.
 
 ```sh
-python -m pip install -r MouseTrackerV1/mouse_pose_suite/requirements.txt
+python -m pip install -r MouseTrackerV1/mouse_pose_suite/requirements.txt -c constraints.txt
 python MouseTrackerV1/run_tracker.py
 ```
+
+`constraints.txt` pins every package to the versions the automated checks run against. The pins cover macOS 14 or later on Apple silicon, Linux x86-64 and Windows x86-64.
 
 **Before opening a third-party model, read [how to verify it and what the loader protects](docs/security-review.md).**
 
@@ -50,7 +52,7 @@ Use trusted local model files. The suite checks the [published SHA-256](docs/mod
 
 | Tool | What you can do |
 | --- | --- |
-| **Tracker** | Analyze a video or webcam feed and export annotated MP4 and per-frame pose CSV. Crop the region of interest or straighten the tabletop before inference. |
+| **Tracker** | Analyze a video and export annotated MP4 and per-frame pose CSV. Crop the region of interest or straighten the tabletop before inference. |
 | **Batch Predict** | Process a folder of videos with one model. Check **Enable Arena Analysis** for calibrated distance and Center/Periphery occupancy. |
 | **Edit Analysis Zones** | Pair a tracking CSV with its matching video, redraw zones, and export a trajectory PNG or occupancy heat map. Use the exported raw clip for cropped or trimmed recordings. |
 | **Label Editor** | Correct keypoints in an existing frame annotation project. |
@@ -83,16 +85,18 @@ This check can pass with zero detections. Use independently labeled recordings t
 For development, install the quality tools in the same environment and run the checks against the intended base.
 
 ```sh
-python -m pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt -c constraints.txt
 python scripts/quality.py --base origin/main
 QT_QPA_PLATFORM=offscreen python -m pytest -q
 ```
+
+After changing either requirements file, regenerate the pins with the `uv pip compile` command recorded at the top of `constraints.txt`.
 
 ## Documentation and support
 
 - [Application guide](MouseTrackerV1/README.md) for controls, workflows, file formats, and development.
 - [Troubleshooting](MouseTrackerV1/README.md#troubleshooting) for installation, model, video, and export problems.
-- [Tested environment](docs/tested-environment.txt) for the Python and library versions recorded during development.
+- [Tested environment](docs/tested-environment.txt) for the Python and library versions the test suite last passed with.
 - [GitHub Issues](https://github.com/MatthewA570/mouse-pose-suite/issues) for bug reports and feature requests.
 
 ## License

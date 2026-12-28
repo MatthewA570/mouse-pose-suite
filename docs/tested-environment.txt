@@ -1,11 +1,15 @@
-Python 3.10.11
+Python 3.12.16
 macOS-27.2.1-arm64-arm-64bit
+filelock==4.7.0
+matplotlib==3.11.2
+numpy==2.5.5
+opencv-python==5.1.0.95
+pillow==13.0.0
 PyQt5==5.15.11
-opencv-python==4.8.1.78
-numpy==1.26.4
-ultralytics==8.4.152
-torch==2.14.0
-pytest==9.1.1
-PyYAML==6.0.2
+pytest==9.2.0
+PyYAML==6.0.5
+torch==2.16.0
+torchvision==0.29.2
+ultralytics==8.4.264
 
-Observed development environment; this is not a portable dependency lockfile.
+Observed development environment, installed with constraints.txt. The full test suite passed here.

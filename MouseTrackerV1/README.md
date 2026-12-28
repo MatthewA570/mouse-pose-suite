@@ -70,7 +70,7 @@ Mouse Pose Suite is a local Python desktop application for analyzing mouse pose 
 
 | Tool | Implemented purpose | Main inputs | Main outputs |
 |---|---|---|---|
-| Tracker | Video/webcam preview, ROI cropping, single-mouse pose analysis, zones, range export and webcam recording | Video or camera 0; compatible YOLO pose weights | Raw/annotated MP4, per-frame pose CSV, zone preview PNG |
+| Tracker | Video preview, ROI cropping, single-mouse pose analysis, zones and range export | Video; compatible YOLO pose weights | Raw/annotated MP4, per-frame pose CSV, zone preview PNG |
 | Batch Predict | Automatic whole-video prediction across one or more accelerators | Video folder or individual video; model file | Optional predictions JSON, CSV, annotated MP4, raw video; calibrated arena results |
 | Edit Analysis Zones | Add/edit zone assignments without rerunning the model | Matching video and center-coordinate CSV | Updated CSV with embedded layout; preview PNG |
 | Label Editor | Correct image-based mouse keypoints | Project containing frames and annotations | Updated `annotations.json` |
@@ -79,7 +79,7 @@ Mouse Pose Suite is a local Python desktop application for analyzing mouse pose 
 
 The software does not implement persistent multi-animal identity tracking. Prediction JSON can contain multiple detections, but tracking CSV and the Batch annotated video select one mouse per frame. Optional **Arena Analysis** in Batch Predict adds a four-corner floor calibration, centimeter-based motion and Center/Periphery occupancy summaries. Standard Tracker outputs remain pixel-based. There is no 3D reconstruction.
 
-**Important compatibility distinction:** the Tracker drawing code assumes nine mouse keypoints. Label Editor and Quality Check support seven- and nine-point schemas; the included training YAML specifies seven. A seven-point model can trigger index errors in Tracker's drawing code. A model file being loadable does not establish that its keypoints have the required mouse anatomy or order.
+**Model compatibility:** Tracker, Batch Predict, Label Editor and Quality Check support the suite's seven- and nine-point schemas; the included training YAML specifies seven. Tracker and Batch Predict reject a pose model with any other keypoint count. With a seven-point model, the two tail keypoints (`kp7`, `kp8`) are not drawn and are empty in CSV output. A model file being loadable does not establish that its keypoints have the required mouse anatomy or order.
 
 ## Quick start
 
@@ -108,7 +108,7 @@ Open an existing `items/<item>/frames` + `annotations.json` project in **Label E
 
 ### Requirements
 
-The checked-in `mouse_pose_suite/requirements.txt` declares these unpinned packages:
+The checked-in `mouse_pose_suite/requirements.txt` declares the direct runtime packages. `constraints.txt` at the repository root pins them and everything they depend on.
 
 | Package | Use in this source |
 |---|---|
@@ -117,23 +117,26 @@ The checked-in `mouse_pose_suite/requirements.txt` declares these unpinned packa
 | `numpy` | Coordinates, numerical arrays and CSV overlay storage |
 | `ultralytics` | YOLO model loading, prediction and training |
 | `torch` | Model runtime and accelerator discovery |
+| `matplotlib` | Trajectory and occupancy heat map images in Edit Analysis Zones |
+| `PyYAML` | Dataset YAML in the model evaluation scripts |
+| `filelock`, `Pillow` | Not imported directly; minimum versions for packages the libraries above depend on |
 
 `psutil` is an optional import in the Batch worker. If unavailable, the worker uses a fixed host-memory budget instead. `nvidia-smi` is optional and used to compare physical NVIDIA GPU count with PyTorch visibility. Neither is required by the requirements file.
 
-The source uses Python 3.10-style type annotations. The repository's existing environment records Python 3.10.11, but there is no pinned or declared supported Python/package-version matrix. Availability of compatible wheels, camera access, codecs and model backends must be checked on the target machine. The suite imports PyQt5 directly; the legacy Tracker's PyQt6 fallback does not make the unified suite a PyQt6 application.
+The suite is installed and tested on Python 3.12. Python 3.10 cannot install the declared `filelock` version. The pins in `constraints.txt` cover macOS 14 or later on Apple silicon, Linux x86-64 and Windows x86-64; other platforms need their own package selection. Codecs and model backends must still be checked on the target machine. The suite imports PyQt5 directly; the legacy Tracker's PyQt6 fallback does not make the unified suite a PyQt6 application.
 
 ### Create an environment
 
 From the directory containing `run_tracker.py`:
 
 ```sh
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r mouse_pose_suite/requirements.txt
+python -m pip install -r mouse_pose_suite/requirements.txt -c ../constraints.txt
 python run_tracker.py
 ```
 
-On Windows, activate with `.venv\Scripts\activate` instead of `source .venv/bin/activate`. These are setup instructions derived from the source layout and dependency file, not a tested cross-platform installer.
+On Windows, create the environment with `py -3.12 -m venv .venv` and activate it with `.venv\Scripts\activate`. Pull requests run the test suite from this installation on Linux; a scheduled check installs it on macOS and Windows and confirms packages, Qt startup, codecs and compute devices.
 
 An equivalent launch from that same directory is:
 
@@ -183,7 +186,7 @@ Logs offer **Errors only**, **Popup on error** (initially enabled), **Copy all**
 
 ### Source and playback
 
-Click **Load Model**, then **Open Video** or **Use Webcam**. Webcam access is hardcoded to camera index `0`; no camera selector is implemented. Video opening resets analysis, tracking state, ROI and zones. Webcam preview starts playing automatically.
+Click **Load Model**, then **Open Video**. **Load Model** rejects a pose model that declares a keypoint count other than seven or nine. **Open Video** rejects a file that reports no frame rate and keeps the current video loaded. Video opening resets analysis, tracking state, ROI and zones. **Use Webcam** is disabled in this version and labeled **Not functional**.
 
 Video playback and inference are separate controls:
 
@@ -237,13 +240,16 @@ Select any combination of **Export Raw ROI Video**, **Export Annotated ROI Video
 - Outputs are `<stem>_ROIVIDEO.mp4`, `<stem>_ANNOTATIONVIDEO.mp4`, and `<stem>_CSV.csv`.
 - If zones exist, starting export also attempts `<stem>_ZONES_PREVIEW.png` from the current frame.
 - Encoded output uses the source FPS and crop dimensions. No audio track is copied by this export path.
+- Export stops with an error when the source reports no frame rate or an output video cannot be created.
 - CSV frame indices/timestamps retain original source-frame numbering, even when exporting a subrange.
-- CSV includes per-frame x/y coordinates and confidence for all nine keypoints, using the same column names as Batch Predict.
+- CSV includes per-frame x/y coordinates and confidence for all nine keypoints, using the same column names as Batch Predict. The two tail keypoints are empty for a seven-point model.
 - **Cancel Export** can leave partial videos. CSV rows are accumulated and written only after the loop completes; cancellation returns before that write. The UI completion handler can still show 100% with an “Export canceled” message, so read the message.
 
 Existing output names are reused without a versioned naming scheme. Export to separate folders when preserving earlier results.
 
 ### Webcam recording
+
+**Use Webcam** is disabled in this version, so recording cannot be started from the interface. The rest of this section describes the recording code that remains in the source.
 
 After **Use Webcam**, the export button becomes **Start Recording**. Choose outputs and an output folder, then record. Use the enabled **Stop Recording** control in the cancellation-button position to finish; the main export button is disabled while recording.
 
@@ -426,7 +432,7 @@ Click **Open Project**, choose an item on the left and a frame on the timeline. 
 | `Ctrl+S` | Save current item |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo/redo coordinate changes |
 
-Edits schedule an 800 ms single-shot autosave of the **current item**. **Save All** writes every loaded item's records. Switching items clears the undo stack and the in-memory revert snapshots. Because the autosave callback resolves the current item when it fires, switching items before the delay can save the new item rather than the one just edited. Use **Save All** before switching projects or closing after rapid cross-item edits.
+Edits schedule an 800 ms single-shot autosave. Each edited item stays marked as unsaved until it is written, so an edit made just before switching items is saved to the item it was made in. **Save All** writes every loaded item's records. Switching items clears the undo stack and the in-memory revert snapshots. If a save fails, the edit stays pending and is retried after the next edit, on **Save All** and when the tool closes. Opening another project is refused while pending edits cannot be saved.
 
 Saving atomically replaces each `annotations.json` with a top-level record list. Wrapper-level metadata from a loaded `{ "records": [...] }`-style payload is not preserved. There is no automatic backup/version history. **Send to Quality Check →** saves all and opens the same project in Quality Check.
 
@@ -685,8 +691,8 @@ Arena calibration is a separate JSON document; there is no unified configuration
 | Batch detection / keypoint / IoU | 0.25 / 0.20 / 0.70 in workers |
 | Batch image size | 1280 by default; selectable 640 |
 | Smoothing / trajectory | 0.75 previous-center weight; 200 positions |
-| Webcam | Index 0 |
-| Video FPS fallback | 30 when reported FPS is unavailable/invalid in the respective read path |
+| Webcam | Disabled in the interface; the retained code uses index 0 |
+| Video frame rate | Required; Tracker, Batch Predict and Edit Analysis Zones reject a video that reports none |
 | Label autosave | 800 ms after edits |
 | QC YOLO export | 7 points initially; padding 8; skip empty on; split 70/20/10 |
 | Merge | No resize; skip empty off; existing output off; split 80/10/10 |
@@ -704,7 +710,7 @@ MouseTrackerV1/
   run_tracker.py                  Direct GUI launcher
   train.py                        Fixed-argument Ultralytics training entry
   multi_gpu_worker.py             Spawn-safe accelerator worker and streaming outputs
-  yolo26x-pose.pt                  Present model artifact; semantics not verified here
+  best.pt                         Released checkpoint; downloaded separately, not tracked in Git
   MARS/
     mouse-pose.yaml               Training dataset configuration
     data.yaml                    Additional seven-point dataset configuration
@@ -712,10 +718,11 @@ MouseTrackerV1/
     __main__.py / app.py           Package launcher and QApplication creation
     main_window.py                Six-tab shell, lazy loading, shortcuts, cleanup
     context.py                    Logging, recent paths, model registry, handoff bus
-    requirements.txt              Unpinned direct runtime dependencies
+    requirements.txt              Direct runtime dependencies; pinned by constraints.txt at the repository root
     common/
       arena.py                    Floor calibration, validation, physical measurements
       arena_dialog.py             Shared floor-corner and dimension editor
+      video.py                    Frame-rate and video-writer checks
       ...                         Drawing, schemas, Qt compatibility, log UI, helpers
     tools/
       tracker/legacy.py           ROI, zone canvas/tree, tracking, webcam and export
@@ -726,10 +733,8 @@ MouseTrackerV1/
       label_editor/              Project I/O, canvas, undo commands, timeline, view
       quality_check/             Review view, canvas, outlier logic, YOLO conversion
       dataset_merge/             Merge configuration/algorithm and worker UI
-  tests/test_arena.py              Arena-specific pytest coverage
-  ARENA_ANALYSIS.md                Companion arena notes in the working tree
-  README_V20.md / VALIDATION_V20.md / MANIFEST.txt
-                                  Earlier notes; verify against active source
+  tests/                          Pytest suite for the tools, shared modules and project tooling
+  ARENA_ANALYSIS.md                Companion arena notes
 ```
 
 ### Runtime architecture
@@ -759,7 +764,7 @@ python train.py
 
 The script constructs `YOLO("yolo26x-pose.pt")` and calls `.train(...)` with the fixed settings listed above. It has no CLI argument parser, resume UI, model manager, or explicit output-directory setting. Output placement and additional training defaults are delegated to the installed Ultralytics version. `train_results` is assigned but not subsequently processed by the script.
 
-The supplied dataset YAML has no `flip_idx` mapping. Do not assume left/right keypoint augmentation semantics are defined by this repository. Resolve the seven-versus-nine-point Tracker mismatch before using newly trained weights in that tab.
+The supplied dataset YAML has no `flip_idx` mapping. Do not assume left/right keypoint augmentation semantics are defined by this repository. Tracker and Batch Predict accept the resulting seven-point weights; the two tail keypoints are then absent from overlays and empty in CSV output.
 
 ### Extension points and invariants
 
@@ -770,21 +775,21 @@ The supplied dataset YAML has no `flip_idx` mapping. Do not assume left/right ke
 - Changes to pose schemas must cover `common/labels.py`, legacy Tracker indices/drawing, `multi_gpu_worker.py`, Batch CSV columns and Zone CSV's nine-column-triplet loader. A change in only one file is insufficient.
 - Preserve `detected` semantics when changing smoothing; retained coordinates must not silently imply a current observation.
 - Keep prediction JSON distinct from annotation-project JSON unless adding a deliberate conversion step.
-- If adding save-on-close or autosave changes, bind saves to the edited item and avoid replacing malformed input with an empty list.
+- Label Editor saves are bound to the edited item through `LabelEditorView.unsaved`. Keep that binding when changing autosave or save-on-close, and avoid replacing malformed input with an empty list.
 
 ### Verification and maintenance
 
-The current working tree includes `tests/test_arena.py`, added alongside Arena Analysis during this review. Its pytest cases cover calibration mapping/scaling/validation, perspective, time/distance and missing gaps, heuristic detection ambiguity, synthetic-video worker export/reset behavior, floor filtering, video-layout validation, Zone CSV invalidation and the calibration dialog preview. The model in the worker test is a stub; these tests do not establish real-model tracking accuracy or full-suite regression coverage. `pytest` is not in the runtime requirements file.
+The `tests/` directory holds the pytest suite. It covers arena calibration and measurement, Tracker export, recovery and pose CSV, model keypoint compatibility, video frame-rate handling, annotation saving and autosave, zone configurations, occupancy, safe file writing, and the quality, monitoring and verification tooling. Models in these tests are stubs; the tests do not establish real-model tracking accuracy. `pytest` and the other test tools are declared in the repository's `requirements-dev.txt`, not in the runtime requirements file.
 
-From the program directory, with pytest available in the selected environment, run:
+From the repository root, with `requirements-dev.txt` installed, run:
 
 ```sh
-QT_QPA_PLATFORM=offscreen python -m pytest tests/test_arena.py
+QT_QPA_PLATFORM=offscreen python -m pytest -q
 ```
 
-The environment-variable syntax above is for POSIX shells; the offscreen platform allows the Qt preview test to run without a visible desktop. This documentation work inspected these tests but did not execute them. The existing validation Markdown is historical documentation, not proof that this checkout was exercised. This documentation work did not run inference, training, webcam capture, or modify datasets.
+The environment-variable syntax above is for POSIX shells; the offscreen platform allows the Qt tests to run without a visible desktop. Every pull request runs this suite on Python 3.12.
 
-For a future code change, use small disposable fixtures to check the affected paths: launcher/tool imports; nine-point Tracker model and range export; batch output agreement; zone overlap/group priority and layout reload; annotation save/undo; YOLO label dimensions and split totals; merge coordinate scaling. Test cancellation on separate output folders, and test seven-point Tracker compatibility explicitly before describing it as supported.
+For a future code change, use small disposable fixtures to check the affected paths: launcher/tool imports; seven- and nine-point Tracker models and range export; batch output agreement; zone overlap/group priority and layout reload; annotation save/undo; YOLO label dimensions and split totals; merge coordinate scaling. Test cancellation on separate output folders.
 
 ## Troubleshooting
 
@@ -793,9 +798,11 @@ For a future code change, use small disposable fixtures to check the affected pa
 | Package import fails or a tab shows a traceback | Launch from `MouseTrackerV1` in the environment where requirements were installed. Open Logs and inspect the first missing dependency. |
 | `multi_gpu_worker` cannot be imported | Keep the worker beside `run_tracker.py`; use that launcher or run the package from its parent directory. |
 | Model path appears but analysis says load a model | Use **Load Model**. Typing into the Tracker field does not update its loaded-model state. |
-| Tail/keypoint index error in Tracker | Check point count and anatomical order. Tracker drawing assumes nine; supplied training YAML specifies seven. |
+| Requirements fail to install | Use Python 3.12 and pass `-c constraints.txt` as shown in Installation. Python 3.10 cannot install the declared `filelock` version. |
+| Model is rejected for its keypoint count | Tracker and Batch Predict need a mouse pose model with seven or nine keypoints in the suite order. Check the model's keypoint count and anatomical order. |
 | No video or first frame cannot be read | Confirm path, readable file and OpenCV codec support. The UI reports open/first-frame failures. |
-| Webcam unavailable | Camera index is 0. Check whether that camera exists, OS access is granted and another application is using it. |
+| **Use Webcam** cannot be clicked | The button is disabled in this version. Record with another application, then use **Open Video**. |
+| Video “does not report a frame rate” | Times and speeds cannot be measured without one. Re-encode the recording at its true, constant frame rate and open the new file. Batch Predict skips such a video and logs it. |
 | Preview is slow | Analysis playback waits for inference. Batch and Tracker choose devices differently; inspect logs rather than assuming MPS or multiple GPUs are active. |
 | Only one GPU is busy for one video | This is expected: Batch schedules whole videos, with at most one worker per video. |
 | GPU count differs from expectation | Compare runtime/log reports of physical and PyTorch-visible devices and `CUDA_VISIBLE_DEVICES`. |
@@ -811,7 +818,7 @@ For a future code change, use small disposable fixtures to check the affected pa
 | QC changes disappear | Save JSON explicitly. Reviewed flags persist separately from coordinates. |
 | YOLO export has few/no samples | Check image existence, positive width/height, usable points and Skip Empty. Export does not infer dimensions from the image. |
 | Merge rejects a directory | Choose a root containing `items/`, and an empty output unless Allow Existing Output is intended. |
-| Output video is empty/unplayable | Check completion, codec support and crop dimensions. Tracker does not explicitly validate `VideoWriter.isOpened()`; Batch's asynchronous writer does. |
+| Output video is empty/unplayable | Check completion, codec support and crop dimensions. Tracker and Batch Predict report an error when an output video cannot be created; a canceled Tracker export can still leave a partial file. |
 | Arena says Needs arena review | Inspect floor corners, reference dimensions, image aspect ratio and camera placement; use Review flagged videos, confirm, then rerun. |
 | Arena summary is Invalidated | Zone CSV has changed zones; rerun arena prediction. Stored centimeter fields are not recomputed by that tab. |
 | Training fails on dataset/device | Correct the YAML absolute path, supply missing images/labels and adjust the fixed `device="0"` if the environment differs. |
@@ -820,7 +827,7 @@ For a future code change, use small disposable fixtures to check the affected pa
 
 These are visible constraints or risks in the current source, not claims from runtime testing:
 
-- Nine-point assumptions in Tracker conflict with the supplied seven-point training configuration. Batch drawing guards absent tail indices, but does not turn arbitrary pose schemas into mouse anatomy.
+- Tracker and Batch Predict accept only the suite's seven- and nine-point schemas. A matching keypoint count does not verify that a model's keypoints follow the suite's anatomical order.
 - Single-mouse metrics may switch subjects; there are no persistent IDs, identity correction or multi-mouse trajectory exports. Physical calibration applies only to the optional Batch arena measurement path.
 - Several help/UI claims are stale: number of tab shortcuts, universal Escape, Tracker N/number shortcuts, Batch shortcuts, and Batch scheduling text.
 - No integrated project builder connects Batch prediction JSON to the image-based annotation editor.
@@ -829,12 +836,12 @@ These are visible constraints or risks in the current source, not claims from ru
 - CSV/video writers reuse filenames. Zone CSV edits CSV in place and removes named legacy sidecars. Most workflows provide no automatic backup.
 - Tracker export and webcam CSV buffer rows in memory. Editors load project annotations, and Zone CSV loads current-file arrays; memory use still grows with data size.
 - Batch cancellation cleanup is best-effort, and result files are committed individually. Model-init failures do not automatically trigger a different backend.
-- Label autosave can target the wrong current item after rapid navigation. Quality Check has no coordinate autosave or close-time save prompt.
+- Quality Check has no coordinate autosave or close-time save prompt.
 - Random dataset splits are frame-level; they do not prevent related frames from entering different subsets.
 - Dataset Merge is not a YOLO exporter, and its output layout is not directly accepted by the editors.
 - Some worker shutdown paths use short timed waits; stop/finish long-running operations before closing instead of assuming every task has completed.
 - Arena detection and calibration are geometric heuristics, with fixed validation tolerances. Batch review summaries are overwritten per run, and manual zone edits do not recompute physical columns.
-- The suite has no declared supported-platform matrix or pinned dependency lockfile. Arena-specific tests are present; they do not cover every tool or verify real-model accuracy.
+- Dependencies are pinned for Python 3.12 on macOS 14 or later (Apple silicon), Linux x86-64 and Windows x86-64 only. The automated tests do not cover every control or verify real-model accuracy.
 
 ## Source map
 
@@ -844,9 +851,10 @@ All paths below are relative to `MouseTrackerV1/`. Symbols identify the implemen
 |---|---|
 | Launch and tabs | `run_tracker.py`; `mouse_pose_suite/app.py`; `main_window.py`: `TOOLS`, `MainWindow` |
 | Settings, logs, handoffs | `mouse_pose_suite/context.py`; `common/log_dock.py`; `common/perf.py` |
-| Declared dependencies | `mouse_pose_suite/requirements.txt` |
+| Declared dependencies | `mouse_pose_suite/requirements.txt`; pinned versions in `constraints.txt` at the repository root |
 | Tracker source/playback/ROI/export | `tools/tracker/legacy.py`: `MainWindow`, `FrameInferenceWorker`, `BatchExportWorker` |
-| Hidden standing UI | `tools/tracker/view.py`: `TrackerView.build_standing_box` |
+| Disabled standing analysis | `tools/tracker/view.py`: `TrackerView.get_standing_settings` |
+| Frame-rate, writer and keypoint-count checks | `common/video.py`; `common/labels.py`: `model_keypoint_count`, `require_supported_keypoints` |
 | Selection, center, heading, speed | `tools/tracker/legacy.py`: `extract_single_mouse_from_result`, `safe_center`, `get_heading`, `SingleMouseTrackerState` |
 | Zones and overlap behavior | `tools/tracker/legacy.py`: `AnalysisZone`, `RoiVideoCanvas`, `classify_point_zone`, group methods |
 | Batch source validation and controls | `tools/batch_predict/view.py`: `BatchPredictView` |

@@ -91,7 +91,7 @@ The preview now rejects ranges requiring more than one million additional slots 
 
 ## 5. Dependency and test environment findings
 
-**Reproducibility concern.** Unbounded versions alone did not establish an exploitable dependency. The [requirements file](../MouseTrackerV1/mouse_pose_suite/requirements.txt) now declares PyYAML directly and requires Torch 2.6 or later and Ultralytics 8.4.123 or later. These are minimum versions. A complete lockfile and package vulnerability scan remain separate work.
+**Reproducibility concern.** Unbounded versions alone did not establish an exploitable dependency. The [requirements file](../MouseTrackerV1/mouse_pose_suite/requirements.txt) now declares PyYAML directly and requires Torch 2.6 or later and Ultralytics 8.4.123 or later. These are minimum versions. The [constraints file](../constraints.txt) pins the complete Python 3.12 package set, and the scheduled monitoring workflow audits the installed packages.
 
 The audit environment loaded a Dash pytest plugin that imports a function missing from its installed Werkzeug version. That prevented test collection. Disabling third-party plugin autoload allowed the suite to run without changing shared packages. Dash is outside the suite's declared runtime dependencies.
 

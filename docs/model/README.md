@@ -4,7 +4,7 @@ The general OFT/EPM checkpoint is `MouseTrackerV1/best.pt`, trained in the Octob
 
 SHA-256: `fa5843c4f91d083282b29e118fbeec92d44ee39eeebde9b9b40aa5b6af3737c6`.
 
-The binary is kept outside ordinary Git tracking. Download the matching release asset and save it at `MouseTrackerV1/best.pt`; no download URL is available until a release is published. Verify it with `shasum -a 256 MouseTrackerV1/best.pt`.
+The binary is kept outside ordinary Git tracking. Download `best.pt` from the [v0.4.0 release](https://github.com/MatthewA570/mouse-pose-suite/releases/tag/v0.4.0) and save it at `MouseTrackerV1/best.pt`. Verify it with `shasum -a 256 MouseTrackerV1/best.pt`.
 
 ## Selection evidence
 
